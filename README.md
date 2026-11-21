@@ -36,7 +36,7 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Trove** | `/box/` | Files, photos, music, videos and books, encrypted at rest (the core; every account has it) |
 | **e-Management** | `/docs/` | Personal and work documents with categories, tags, attachments, an activity log and per-space backups (in Romanian) |
 | **Florin** | `/budget/` | Expenses and income in any currency, budgets per category, and charts |
-| **Tick** | `/tasks/` | To-dos with lists, tags, checklists, due dates and repeats, as a list, a board or a calendar |
+| **Tick** | `/tasks/` | Simple to-dos with lists, tags, checklists, due dates and repeats, on a board |
 | **Ironveil** | `/ironveil/` | Akulav's automation and tower-defense game ([strategy-game](https://github.com/Akulav/strategy-game)) in the browser, with your progress saved to your account. Rebuild it with `npm run ironveil` (needs Rust and its `wasm32-unknown-unknown` target) |
 
 - **One account, one sign-in.** Accounts live in AkulavBox's database. Signing in, out, changing a password, or "sign out everywhere" applies to every app at once.
@@ -58,7 +58,7 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Videos and books** | Video collections with play-all and shuffle, a Creators view, **save any video as a song**, **trim** (fast lossless or frame-exact), covers generated automatically, participants, tags, series, and ratings. The EPUB reader remembers your page |
 | **Documents** (e-Management) | Two separate spaces per account, *Personal* and *Serviciu* (work), each with its own categories, tags and documents with up to 10 attachments of 50 MB; PDFs and images open in the browser; export and import of a whole space |
 | **Budget** (Florin) | Transactions in 30+ currencies converted at stored rates, monthly budgets per category, a dashboard, analytics charts and CSV export |
-| **To-dos** (Tick) | Lists, tags, checklists, priorities, due dates and times, repeats, a quick-add line that understands "call mum tomorrow at 5pm #family !high every week", what you finished kept in sight under each list, a board and a calendar |
+| **To-dos** (Tick) | Lists, tags, checklists, priorities, due dates and times, repeats, a quick-add line that understands "call mum tomorrow at 5pm #family !high every week", what you finished kept in sight in the board's Done column |
 | **AI connector** | An MCP server at `/mcp` with tools across every app (read, and with permission write), OAuth 2.1 with PKCE so Claude connects with just the address, revocable per-app tokens, and the same tools over plain HTTP |
 | **Accounts** | The Admin console: per-account access to each app, one storage space per account (with optional per-app limits inside it), what each account stores in each app, defaults for new accounts, roles, password resets and "sign out everywhere" |
 | **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, a **storage check**, and **one-click updates** from GitHub |

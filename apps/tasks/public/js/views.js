@@ -2,13 +2,6 @@
 // tag, and search. Each says which open tasks it shows and what a task added there gets.
 import { computed } from 'vue';
 import { store, listById } from './store.js';
-import { addDays, diffDays, dayLabel, MONTHS, DAYS, parseISO } from './dates.js';
-
-/** "Sat 21 Nov" */
-const shortDate = (s) => {
-  const d = parseISO(s);
-  return `${DAYS[d.getDay()].slice(0, 3)} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
-};
 
 export const SMART = [
   { id: 'inbox', name: 'Inbox', icon: 'inbox', color: '#3b82f6' },
@@ -49,7 +42,7 @@ export function viewOf(path, query) {
   return { kind: 'smart', key: smart.id, title: smart.name, icon: smart.icon, color: smart.color, filter: FILTERS[smart.id] || (() => false), defaults };
 }
 
-/* ───────────── sorting and grouping ───────────── */
+/* ───────────── sorting ───────────── */
 const byPosition = (a, b) => a.position - b.position || b.id - a.id;
 const byDue = (a, b) => (a.dueDate || '9999') .localeCompare(b.dueDate || '9999') || (a.dueTime || '99').localeCompare(b.dueTime || '99') || b.priority - a.priority || byPosition(a, b);
 export const SORTS = {
@@ -60,57 +53,6 @@ export const SORTS = {
   created: { label: 'Newest first', fn: (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.id - a.id },
 };
 export const sortTasks = (tasks, sort) => [...tasks].sort((SORTS[sort] || SORTS.manual).fn);
-
-export const GROUPS = { none: 'No groups', due: 'Due date', priority: 'Priority', list: 'List' };
-const PRIORITY_NAMES = ['No priority', 'Low', 'Medium', 'High'];
-
-/** Groups for the list layout: [{ key, label, tone, tasks, defaults }] (defaults: what a task added there gets) */
-export function groupTasks(tasks, by, view) {
-  const today = store.today;
-  if (view.key === 'today') {
-    const overdue = tasks.filter((t) => t.dueDate < today);
-    return [
-      ...(overdue.length ? [{ key: 'overdue', label: 'Overdue', tone: 'overdue', tasks: overdue }] : []),
-      { key: 'today', label: 'Today', sub: shortDate(today), tasks: tasks.filter((t) => t.dueDate === today), defaults: { dueDate: today } },
-    ];
-  }
-  if (view.key === 'upcoming') {
-    // the next seven days one by one (also empty ones, to add to), then the rest by month
-    const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
-    const groups = days.map((d, i) => ({ key: d, label: dayLabel(d, today), sub: i < 2 ? shortDate(d) : shortDate(d).slice(4), tasks: tasks.filter((t) => t.dueDate === d), defaults: { dueDate: d }, day: d }));
-    const later = tasks.filter((t) => t.dueDate > days[6]);
-    const months = new Map();
-    for (const t of later) {
-      const k = t.dueDate.slice(0, 7);
-      if (!months.has(k)) months.set(k, []);
-      months.get(k).push(t);
-    }
-    for (const [k, list] of months) {
-      const d = parseISO(`${k}-01`);
-      groups.push({ key: k, label: `${MONTHS[d.getMonth()]}${d.getFullYear() !== parseISO(today).getFullYear() ? ` ${d.getFullYear()}` : ''}`, tasks: list });
-    }
-    return groups;
-  }
-  if (by === 'due') {
-    const buckets = [
-      ['overdue', 'Overdue', (t) => t.dueDate && t.dueDate < today, 'overdue'],
-      ['today', 'Today', (t) => t.dueDate === today],
-      ['tomorrow', 'Tomorrow', (t) => t.dueDate === addDays(today, 1)],
-      ['week', 'Next 7 days', (t) => t.dueDate && diffDays(today, t.dueDate) > 1 && diffDays(today, t.dueDate) < 7],
-      ['later', 'Later', (t) => t.dueDate && diffDays(today, t.dueDate) >= 7],
-      ['none', 'No date', (t) => !t.dueDate],
-    ];
-    const dates = { today, tomorrow: addDays(today, 1), none: null };
-    return buckets.map(([key, label, fn, tone]) => ({ key, label, tone, tasks: tasks.filter(fn), defaults: key in dates ? { dueDate: dates[key] } : undefined })).filter((g) => g.tasks.length);
-  }
-  if (by === 'priority') return [3, 2, 1, 0].map((p) => ({ key: `p${p}`, label: PRIORITY_NAMES[p], priority: p, tasks: tasks.filter((t) => t.priority === p), defaults: { priority: p } })).filter((g) => g.tasks.length);
-  if (by === 'list') {
-    const groups = [{ key: 'inbox', label: 'Inbox', tasks: tasks.filter((t) => !t.listId), defaults: { listId: null } }];
-    for (const l of store.lists) groups.push({ key: `l${l.id}`, label: l.name, color: l.color, tasks: tasks.filter((t) => t.listId === l.id), defaults: { listId: l.id } });
-    return groups.filter((g) => g.tasks.length);
-  }
-  return [{ key: 'all', label: '', tasks }];
-}
 
 /* ───────────── counts for the sidebar ───────────── */
 export const counts = computed(() => {

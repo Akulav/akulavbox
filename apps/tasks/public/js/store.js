@@ -54,8 +54,6 @@ export async function loadDone({ more = false } = {}) {
   store.done = { items: more ? [...store.done.items, ...d.items] : d.items, total: d.total, loaded: true };
 }
 
-/** Done tasks due in a range, for the calendar */
-export const doneBetween = (from, to) => api.get(`/tasks/done${qs({ from, to, limit: 500 })}`).then((d) => d.items);
 
 /* ───────────── tasks ───────────── */
 export const taskById = (id) => store.tasks.find((t) => t.id === id) || store.done.items.find((t) => t.id === id);

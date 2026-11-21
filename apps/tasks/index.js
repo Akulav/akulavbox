@@ -1,6 +1,6 @@
 'use strict';
-// Tasks (/tasks): to-dos with lists, tags, checklists, due dates and repeats, shown as a list, a
-// board or a calendar. A Fastify plugin of the AkulavBox server; data in DATA_DIR/tasks/tasks.db,
+// Tasks (/tasks): to-dos with lists, tags, checklists, due dates and repeats, shown as a board.
+// A Fastify plugin of the AkulavBox server; data in DATA_DIR/tasks/tasks.db,
 // accounts from AkulavBox. The page (public/) is Vue 3 with string templates and Tailwind compiled in
 // the browser, no build step; its headers, API scope and page come from src/core/vue-app.js.
 const fs = require('node:fs');

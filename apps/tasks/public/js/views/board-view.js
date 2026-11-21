@@ -1,11 +1,11 @@
-// The board layout: To do and Done as columns. Drag a card into Done to tick it off (or back to reopen it),
-// or within To do to reorder (with manual order).
+// Every view is a board: To do and Done as columns (side by side; one above the other on phones). Drag
+// a card into Done to tick it off (or back to reopen it), or within To do to reorder (with manual order).
+// Tasks are added with the box at the top of the page.
 import { store, taskById, updateTask, toggleDone, reorderTasks } from '../store.js';
 import { sortTasks } from '../views.js';
 import { drag, start, end, draggedId, overRow, overTarget, leave, dropClass, reordered } from '../dnd.js';
 import { TaskCheck } from '../components/checkbox.js';
 import { TaskMeta } from '../components/task-row.js';
-import { QuickAdd } from '../components/quick-add.js';
 
 const COLUMNS = [
   { status: 'todo', label: 'To do', icon: 'circle', color: 'var(--text-3)' },
@@ -15,8 +15,8 @@ const STEP = 100;
 const DONE_SHOWN = 50;
 
 export const BoardView = {
-  components: { TaskCheck, TaskMeta, QuickAdd },
-  props: { view: Object, tasks: Array, sort: String, done: { type: Array, default: () => [] } },
+  components: { TaskCheck, TaskMeta },
+  props: { view: Object, tasks: Array, sort: String, done: { type: Array, default: () => [] }, empty: { type: Array, default: () => [] } },
   data: () => ({ limit: STEP }),
   setup: () => ({ store, drag, dropClass, STEP }),
   computed: {
@@ -67,10 +67,10 @@ export const BoardView = {
   },
   template: /*html*/ `
     <!-- wide screens: the columns fill the window and each scrolls by itself -->
-    <div class="scroll-x -mx-4 px-4 sm:mx-0 sm:px-0 lg:h-full">
-      <div class="grid min-w-[560px] grid-cols-2 gap-4 lg:h-full">
+    <div class="lg:h-full">
+      <div class="grid gap-4 sm:grid-cols-2 lg:h-full">
         <section v-for="col in columns" :key="col.status" @dragover="overCol($event, col)" @dragleave="leave($event, 'col:' + col.status)" @drop="drop($event, col)"
-          :class="['flex min-h-[320px] flex-col rounded-2xl bg-surface-2/60 p-2.5 transition lg:min-h-0', dropClass('col:' + col.status)]">
+          :class="['flex min-h-[160px] flex-col rounded-2xl bg-surface-2/60 p-2.5 transition lg:min-h-0', dropClass('col:' + col.status)]">
           <header class="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
             <Icon :name="col.icon" :size="15" :style="{ color: col.color }" />
             <h2 class="font-display text-[14px] font-semibold text-ink">{{ col.label }}</h2>
@@ -89,9 +89,15 @@ export const BoardView = {
                 <Icon v-if="t.flagged" name="flag" :size="13" class="mt-0.5 text-danger" />
               </div>
             </article>
+            <div v-if="col.status !== 'done' && !col.tasks.length && empty.length" class="px-3 py-10 text-center">
+              <Icon :name="empty[0]" :size="26" class="mx-auto text-ink-3/70" />
+              <p class="mt-2 font-display text-[15px] font-semibold text-ink-2">{{ empty[1] }}</p>
+              <p v-if="empty[2]" class="mx-auto mt-1 max-w-xs text-[13px] text-ink-3">{{ empty[2] }}</p>
+            </div>
+            <p v-if="col.status === 'done' && !col.tasks.length" class="px-3 py-10 text-center text-[13px] text-ink-3">Ticked-off tasks land here.</p>
             <button v-if="col.status !== 'done' && col.tasks.length > col.shown.length" type="button" @click="limit += STEP" class="w-full rounded-xl px-3 py-2 text-[13px] font-medium text-ink-3 hover:bg-surface hover:text-brand">Show {{ Math.min(STEP, col.tasks.length - col.shown.length) }} more of {{ col.tasks.length - col.shown.length }}</button>
           </div>
-          <div v-if="col.status !== 'done'" class="mt-2 shrink-0"><QuickAdd compact :defaults="{ ...view.defaults, status: col.status }" placeholder="Add a card" /></div>
+
         </section>
       </div>
     </div>`,

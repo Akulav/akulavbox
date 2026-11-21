@@ -1,7 +1,7 @@
 {
   "name": "Tick",
   "short_name": "Tick",
-  "description": "To-dos with lists, due dates, repeats, a board and a calendar.",
+  "description": "Simple to-dos with lists, due dates and a board.",
   "start_url": "/tasks/",
   "scope": "/tasks/",
   "display": "standalone",

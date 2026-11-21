@@ -83,18 +83,6 @@
 .drop-into { background: var(--brand-soft) !important; outline: 2px dashed var(--brand); outline-offset: -2px; }
 [draggable='true'] { -webkit-user-drag: element; }
 
-/* the calendar grid: a square-ish cell per day */
-.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cal-day { min-height: 112px; }
-@media (max-width: 640px) { .cal-day { min-height: 74px; } }
-/* wide screens: the weeks share the window's height; a day opened with "+n more" scrolls inside itself */
-@media (min-width: 1024px) {
-  .cal-fill { grid-auto-rows: minmax(0, 1fr); }
-  .cal-fill .cal-day { min-height: 0; display: flex; flex-direction: column; }
-  .cal-fill .cal-tasks { min-height: 0; overflow: hidden; }
-  .cal-fill .cal-open .cal-tasks { overflow-y: auto; scrollbar-width: thin; }
-}
-
 /* the details panel slides in from the right */
 @keyframes panel-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .panel-in { animation: panel-in 0.2s ease-out both; }

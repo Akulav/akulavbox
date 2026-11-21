@@ -2,6 +2,13 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 6.3.0 (2026-11-21)
+
+### Changed
+- **Tick 1.2: one simple board.** Every view is now a board with **To do** and **Done** side by side (one above the other on phones); the List and Calendar layouts, the layout switch and "Group by" are gone. Your to-dos, lists, due dates and repeats are untouched.
+- **One place to add a to-do.** The "Add a card" box at the bottom of the To do column is gone; the add box at the top of the page does it.
+- An empty list or view says so inside its To do column.
+
 ## 6.2.0 (2026-11-21)
 
 ### Changed
