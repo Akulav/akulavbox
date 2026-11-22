@@ -15,6 +15,8 @@ const APPS = [
   { id: 'tasks', name: 'Tick', path: '/tasks/', short: 'Simple to-dos on a board', tagline: 'Simple to-dos with lists, due dates and a board.', color: '#8b5cf6', quota: false },
   // a game (github.com/Akulav/strategy-game, built to WebAssembly): its saves are files of the account
   { id: 'ironveil', name: 'Ironveil', path: '/ironveil/', short: 'Automation and tower-defense game', tagline: 'Mine, build supply lines and factories, and hold off the swarm. Your progress is saved to your account.', color: '#f0732e', quota: true },
+  // a deckbuilding roguelike, played in the page: its two saves (the descent, the progress) are files of the account
+  { id: 'wickwright', name: 'Wickwright', path: '/wickwright/', short: 'Deckbuilding roguelike', tagline: 'Descend the Undercroft with a deck of flame and relight the Wick. Your descents are saved to your account.', color: '#f06283', quota: true },
 ];
 
 /** The apps with a data folder of their own, DATA_DIR/<id> (every one but Trove) */

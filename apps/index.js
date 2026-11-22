@@ -13,6 +13,7 @@ function load(fastify) {
   fastify.register(require('./budget'), { prefix: '/budget', onClose });
   fastify.register(require('./tasks'), { prefix: '/tasks', onClose });
   fastify.register(require('./ironveil'), { prefix: '/ironveil' });
+  fastify.register(require('./wickwright'), { prefix: '/wickwright' });
 }
 
 async function close() {

@@ -16,7 +16,7 @@ const rel = (p) => path.relative(root, p).split(path.sep).join('/');
 const problems = [];
 
 // the apps' browser code is checked separately, as modules or classic scripts
-const NOT_BACKEND = /[\\/]apps[\\/](trove|budget|documents|tasks|ironveil)[\\/]public([\\/]|$)/;
+const NOT_BACKEND = /[\\/]apps[\\/](trove|budget|documents|tasks|ironveil|wickwright)[\\/]public([\\/]|$)/;
 function walk(dir, out = [], skip = null) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -41,7 +41,7 @@ const trovePage = path.join(root, 'apps', 'trove', 'public');
 const frontend = walk(trovePage);
 // browser modules of the launcher, the Admin console, e-Management, Florin and Tick
 // (hub/lib/ holds third-party builds, served as they are: not ours to check)
-const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/]lib([\\/]|$)/),...walk(path.join(root, 'apps', 'documents', 'public')), ...walk(path.join(root, 'apps', 'budget', 'public')), ...walk(path.join(root, 'apps', 'tasks', 'public'))];
+const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/]lib([\\/]|$)/),...walk(path.join(root, 'apps', 'documents', 'public')), ...walk(path.join(root, 'apps', 'budget', 'public')), ...walk(path.join(root, 'apps', 'tasks', 'public')), ...walk(path.join(root, 'apps', 'wickwright', 'public'))];
 // classic scripts: Ironveil's page with the game's own web build (apps/ironveil/public/game)
 const classic = walk(path.join(root, 'apps', 'ironveil', 'public'));
 for (const f of backend) check(f, false);
@@ -60,12 +60,13 @@ for (const f of backend) {
 
 // 2. AkulavBox's and Florin's index.html: the import map must come first, and every module needs a
 //    preload (`base` is the URL the folder is served at)
-function checkPreloads(dir, base, modules) {
+function checkPreloads(dir, base, modules, { importMap = true } = {}) {
   const name = `${rel(dir)}/index.html`;
   const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf-8');
   const mapAt = html.indexOf('<script type="importmap">');
   const firstPreload = html.indexOf('rel="modulepreload"');
-  if (mapAt === -1) problems.push(`${name} has no import map.`);
+  if (mapAt === -1) { if (importMap) problems.push(`${name} has no import map.`); }
+  else if (!importMap) problems.push(`${name} must not have an import map (its page allows no inline script).`);
   else if (firstPreload !== -1 && firstPreload < mapAt) problems.push(`${name}: the import map must stay above every <link rel="modulepreload">.`);
   const preloaded = new Set([...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]).filter((h) => h.startsWith(base)).map((h) => h.slice(base.length)));
   for (const f of modules) {
@@ -84,6 +85,9 @@ const florin = path.join(root, 'apps', 'budget', 'public');
 checkPreloads(florin, '/budget/', walk(florin));
 const tasks = path.join(root, 'apps', 'tasks', 'public');
 checkPreloads(tasks, '/tasks/', walk(tasks));
+// Wickwright: plain modules, no Vue and so no import map (its CSP allows no inline script at all)
+const wick = path.join(root, 'apps', 'wickwright', 'public');
+checkPreloads(wick, '/wickwright/', walk(wick), { importMap: false });
 
 // 3. one version everywhere
 const pkg = require(path.join(root, 'package.json'));

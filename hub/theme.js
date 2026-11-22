@@ -13,10 +13,10 @@
 // grid that fades out down the page, and on a mouse a soft glow that follows the pointer. Cheap on
 // purpose: three fixed layers moved with transforms (the compositor's work, no repaints), one pointer
 // listener throttled to a frame. Motion stops under html[data-motion="off"] and prefers-reduced-motion.
-// Ironveil's game fills the screen and gets none; Trove draws its own aurora, so it gets the rest.
+// The games (Ironveil, Wickwright) fill the screen and get none; Trove draws its own aurora, so it gets the rest.
 (function () {
   var path = location.pathname;
-  if (path.indexOf('/ironveil') === 0) return;
+  if (path.indexOf('/ironveil') === 0 || path.indexOf('/wickwright') === 0) return;
   var ACCENT = { '/box': '232 163 61', '/docs': '59 130 246', '/budget': '27 175 122', '/tasks': '139 92 246' };
   var accent = '232 163 61';
   for (var p in ACCENT) if (path.indexOf(p) === 0) accent = ACCENT[p];

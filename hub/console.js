@@ -19,7 +19,7 @@ function statsHtml(d) {
   const tiles = [
     [icon('users'), 'Accounts', d.users.length, `${d.users.filter((u) => u.role === 'admin').length} admin`],
     [icon('hdd'), 'Free disk', disk ? formatBytes(disk.free) : '—', disk ? `of ${formatBytes(disk.total)}` : d.storage_dir],
-    ...['box', 'documents', 'ironveil'].filter((id) => by[id]).map((id) => {
+    ...['box', 'documents', 'ironveil', 'wickwright'].filter((id) => by[id]).map((id) => {
       const a = by[id];
       const t = a.totals;
       return [`<span class="dot" style="width:8px;height:8px;border-radius:50%;background:${a.color}"></span>`, a.name,

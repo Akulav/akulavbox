@@ -6,7 +6,7 @@
 
 **Your own cloud and your own apps, self-hosted, made by Akulav.**
 
-A home for five apps that share **one account and one storage space**: Trove (encrypted files, photos, music, videos and books), e-Management (documents), Florin (budgets), Tick (to-dos) and the game Ironveil. One Node.js server, one data folder, everything served from it (no CDNs, no Google Fonts), and an **AI connector** so Claude can work with all of them.
+A home for six apps that share **one account and one storage space**: Trove (encrypted files, photos, music, videos and books), e-Management (documents), Florin (budgets), Tick (to-dos) and the games Ironveil and Wickwright. One Node.js server, one data folder, everything served from it (no CDNs, no Google Fonts), and an **AI connector** so Claude can work with all of them.
 
 [![Version](https://img.shields.io/github/package-json/v/Akulav/akulavbox?style=for-the-badge&label=version&color=8b5cf6)](CHANGELOG.md)
 [![Commits](https://img.shields.io/github/last-commit/Akulav/akulavbox/main?style=for-the-badge&label=updated)](https://github.com/Akulav/akulavbox/commits/main)
@@ -38,10 +38,11 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Florin** | `/budget/` | Expenses and income in any currency, budgets per category, and charts |
 | **Tick** | `/tasks/` | Simple to-dos with lists, tags, checklists, due dates and repeats, on a board |
 | **Ironveil** | `/ironveil/` | Akulav's automation and tower-defense game ([strategy-game](https://github.com/Akulav/strategy-game)) in the browser, with your progress saved to your account. Rebuild it with `npm run ironveil` (needs Rust and its `wasm32-unknown-unknown` target) |
+| **Wickwright** | `/wickwright/` | A deckbuilding roguelike by candlelight: descend through three acts with a deck of flame, trinkets and tinctures, and a story told across descents. Every picture and effect is drawn in code; your descent is saved to your account, so it carries on from any device |
 
 - **One account, one sign-in.** Accounts live in AkulavBox's database. Signing in, out, changing a password, or "sign out everywhere" applies to every app at once.
 - **The Admin console** (`/admin`, admins only) manages accounts for all apps: create and delete them, reset passwords, change roles, sign people out, turn each app on or off per account, set the size of each account's storage, optionally limit an app inside it, and choose the defaults for new accounts.
-- **One storage space per account.** What Trove, e-Management and Ironveil store all counts towards it, like a Google account's storage.
+- **One storage space per account.** What Trove, e-Management and the games store all counts towards it, like a Google account's storage.
 - **AI connectors** (`/connect`): let Claude (on the web, desktop or phone, through its custom connectors) or Claude Code and any other MCP client read your apps and, if you allow it per app, change them. Tokens or a one-click OAuth sign-in; every app is covered.
 - **Each app keeps its data in its own folder** of the data folder, and full backups carry all of them.
 
@@ -186,6 +187,7 @@ data/
   tasks/
     tasks.db                    Tick: lists, tasks, tags
   ironveil/<account>/           Ironveil: the game's saves
+  wickwright/<account>/         Wickwright: the descent in progress and the story so far
   temp/                         unfinished uploads (cleared after 24 h)
   tools/                        yt-dlp and ffmpeg, installed automatically (safe to delete)
   backups/                      database snapshots taken before upgrades, and data replaced by a restore
@@ -207,7 +209,7 @@ e-Management can also export and import a single space (Setări → Copie de rez
 ## 🛠️ Tech stack
 
 - **Server:** one [Fastify](https://fastify.dev/) 5 process in CommonJS: AkulavBox, the launcher and the console in `src/`, and each other app as a Fastify plugin in `apps/`. The built-in `node:sqlite`, JWT, bcrypt, archiver and sharp
-- **Pages:** Trove, Florin and Tick are Vue 3 (served locally) with Tailwind compiled by the server into a cached stylesheet, plain ES modules with no build step; e-Management is Vue 3 served locally; Ironveil is the game's WebAssembly build; the launcher, sign-in page and Admin console are plain JavaScript
+- **Pages:** Trove, Florin and Tick are Vue 3 (served locally) with Tailwind compiled by the server into a cached stylesheet, plain ES modules with no build step; e-Management is Vue 3 served locally; Ironveil is the game's WebAssembly build; Wickwright is plain ES modules drawing on canvas and SVG; the launcher, sign-in page and Admin console are plain JavaScript
 
 ## 📚 Documentation
 

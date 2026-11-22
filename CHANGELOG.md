@@ -2,6 +2,15 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 6.4.0 (2026-11-22)
+
+### Added
+- **Wickwright, a new game** (`/wickwright/`): a deckbuilding roguelike by candlelight. Lowmere's lamps are going out, and Maren, the last wickwright of the Chandlers' Guild, must descend through the Undercroft and relight the Wick. Pick a path down a branching map of fights, elites, unknown stops, Hearths, the Peddler and caches; fight turn by turn with Flame, a hand of cards, Ward, Embers and statuses (Scorch, Blaze, Brittle, Dimmed), always seeing what each foe means to do; win cards, trinkets and tinctures, temper cards at Hearths, and beat three bosses across three acts. 41 cards, 21 kinds of foe, 25 trinkets, 9 tinctures and 13 events.
+- **A story told across descents.** Each descent opens a little more of what happened to Tamsin's first apprentice, in six chapters and sixteen memories kept in the Journal, with your record of past descents. Relighting the Wick opens five levels of Gloom for harder descents.
+- **Drawn entirely in code.** The scenery of each act, every creature, every card picture, the sparks, embers, smoke and Ward shards are drawn by the game itself (canvas and SVG); there are no images to download. Cards fly, foes lunge, hits flash and burst, the dead dissolve into cinders. With motion turned off (in AkulavBox or the system), nothing moves on its own and the game plays the same.
+- **Saved to your account.** The descent in progress, even in the middle of a fight, and the story so far are saved on the server after every step, so you can carry on from another device. A tab that fell behind can't overwrite a newer game. The saves count in your storage, go with your account if it is deleted, and are in full backups.
+- Plays with a mouse (drag a card onto a foe, or click it and then the foe), with the keyboard (1–9, arrows, Enter, E), and by touch, on desktops and phones.
+- The AI connector can read your progress (`wickwright_progress`), and the launcher shows it.
 ## 6.3.0 (2026-11-21)
 
 ### Changed

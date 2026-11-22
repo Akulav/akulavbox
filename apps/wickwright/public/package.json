@@ -1,0 +1,5 @@
+{
+  "//": "The page's files are ES modules; this lets Node load them too (the unit tests of js/engine/).",
+  "type": "module",
+  "private": true
+}

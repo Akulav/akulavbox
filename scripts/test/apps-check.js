@@ -53,7 +53,7 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   mainDb.close();
   ok(inMain === 0 && fs.existsSync(path.join(tmp, 'box', 'trove.db')), 'Trove keeps its tables in box/trove.db, not in akulavbox.db');
   const cat = await json(await get('/api/apps/catalog'));
-  ok(cat?.name === 'AkulavBox' && cat.apps.map((a) => a.name).join() === 'Trove,e-Management,Florin,Tick,Ironveil', 'the sign-in page reads the app names from the server', JSON.stringify(cat?.apps?.map((a) => a.name)));
+  ok(cat?.name === 'AkulavBox' && cat.apps.map((a) => a.name).join() === 'Trove,e-Management,Florin,Tick,Ironveil,Wickwright', 'the sign-in page reads the app names from the server', JSON.stringify(cat?.apps?.map((a) => a.name)));
   const vz = await get('/hub/vendor/vue.js', { headers: { 'Accept-Encoding': 'gzip' } });
   ok(vz.status === 200 && vz.headers.get('etag') && (await get('/hub/vendor/vue.js', { headers: { 'If-None-Match': vz.headers.get('etag') } })).status === 304, 'Vue is served with an ETag (a reload costs a 304)');
   ok((await get('/box')).headers.get('location') === '/box/', '/box goes to /box/');
@@ -86,8 +86,8 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   ok((await json(await get('/api/session/me', { cookie: jar })))?.avatar === null, 'removing the picture removes it everywhere');
   for (const page of ['/hub/account.js', '/hub/account.css', '/hub/theme.js']) ok((await get(page)).status === 200, `serves ${page}`);
   const apps = await api('/api/apps');
-  const expected = ['box', 'documents', 'budget', 'tasks', 'ironveil'];
-  ok(apps.status === 200 && apps.data.apps.length === 5 && expected.every((id) => apps.data.apps.some((a) => a.id === id && a.available)), 'the launcher lists all five apps, every one running', JSON.stringify(apps.data?.apps?.map((a) => [a.id, a.available, a.problem])));
+  const expected = ['box', 'documents', 'budget', 'tasks', 'ironveil', 'wickwright'];
+  ok(apps.status === 200 && apps.data.apps.length === 6 && expected.every((id) => apps.data.apps.some((a) => a.id === id && a.available)), 'the launcher lists all six apps, every one running', JSON.stringify(apps.data?.apps?.map((a) => [a.id, a.available, a.problem])));
   // Koma Shelf was removed in 6.0: its address is gone
   ok((await get('/manga/', { cookie: jar })).status === 404, 'Koma Shelf is gone (/manga/ is a 404)');
 
@@ -240,6 +240,40 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   ok(ivUsed === Buffer.byteLength(prof), 'the saves count in the account’s storage', String(ivUsed));
   ok(/Best wave 7/.test((await api('/api/apps')).data.apps.find((a) => a.id === 'ironveil')?.summary || ''), 'the launcher shows the best wave');
 
+  // --- Wickwright ---
+  console.log('\nWickwright (/wickwright)');
+  ok((await get('/wickwright/')).headers.get('location')?.startsWith('/login'), 'signed-out visitors go to the sign-in page');
+  const wwPage = await get('/wickwright/', { cookie: jar });
+  const wwHtml = await wwPage.text();
+  const wwCsp = wwPage.headers.get('content-security-policy') || '';
+  ok(wwPage.status === 200 && /script-src 'self'(;|$)/.test(wwCsp) && /src="\/wickwright\/~[\w-]+\/js\/main\.js"/.test(wwHtml) && !/<script(?![^>]*\bsrc=)[^>]*>/.test(wwHtml), 'serves the game’s page (only its own scripts, versioned, no inline script)');
+  const wwMain = /src="(\/wickwright\/~[\w-]+\/js\/main\.js)"/.exec(wwHtml)?.[1];
+  ok(wwMain && (await get(wwMain)).status === 200, 'its modules load from the versioned path');
+  ok((await get('/wickwright/index.html', { cookie: jar })).status === 404 && (await get('/wickwright/package.json', { cookie: jar })).status === 404, 'index.html and package.json are not served as files');
+  const WW = (p, { method = 'GET', body, cookie = jar, csrf = true } = {}) =>
+    get(`/wickwright/api${p}`, { cookie, method, body: body === undefined ? undefined : JSON.stringify(body), headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(csrf ? { 'X-Requested-With': 'wickwright' } : {}) } });
+  const wwEmpty = await json(await WW('/state'));
+  ok(wwEmpty && wwEmpty.run === null && wwEmpty.meta === null && wwEmpty.run_rev === 0, 'a new player has no saves');
+  ok((await WW('/save/meta', { method: 'PUT', body: { rev: 0, data: {} }, csrf: false })).status === 403, 'saving without the CSRF header is refused');
+  ok((await WW('/save/other', { method: 'PUT', body: { rev: 0, data: {} } })).status === 400 && (await WW('/save/run', { method: 'PUT', body: { rev: 0, data: [1] } })).status === 400 && (await WW('/save/run', { method: 'PUT', body: { data: {} } })).status === 400, 'bad save names, non-objects and saves without a version are refused');
+  const wwMeta = { v: 1, runs: 3, wins: 1, best: { act: 3, floor: 12 }, chapter: 4, memories: ['bell', 'pool'], gloomUnlocked: 1, slain: 57 };
+  const wwRun = { v: 1, act: 2, floor: 5, hp: 41, maxHp: 78, deck: [{ id: 'flick' }, { id: 'flare' }], gloom: 1 };
+  const m1 = await json(await WW('/save/meta', { method: 'PUT', body: { rev: 0, data: wwMeta } }));
+  const r1 = await json(await WW('/save/run', { method: 'PUT', body: { rev: 0, data: wwRun } }));
+  ok(m1?.rev === 1 && r1?.rev === 1 && fs.existsSync(path.join(tmp, 'wickwright')), 'save the progress and a descent (version 1 each), in wickwright/ in the data folder');
+  const stale = await WW('/save/run', { method: 'PUT', body: { rev: 0, data: { v: 1 } } });
+  ok(stale.status === 409 && (await json(stale))?.rev === 1, 'a copy played on elsewhere can’t overwrite a newer save (409, with the current version)');
+  ok((await json(await WW('/save/run', { method: 'PUT', body: { rev: 1, data: { ...wwRun, floor: 6 } } })))?.rev === 2, 'the next save continues from the version it read');
+  const wwState = await json(await WW('/state'));
+  ok(wwState?.run?.floor === 6 && wwState.run_rev === 2 && wwState.meta?.runs === 3 && wwState.meta_rev === 1, 'they come back as they were, with their versions');
+  const wwProf = await json(await WW('/profile'));
+  ok(wwProf?.descents === 3 && wwProf.relit === 1 && wwProf.memories_found === 2 && wwProf.run_in_progress === true && wwProf.run?.act === 2 && wwProf.run.deck_size === 2, 'the progress, in plain words (for the AI connector)', JSON.stringify(wwProf));
+  const wwUsed = (await api('/api/apps')).data.space?.apps?.find((a) => a.id === 'wickwright')?.bytes;
+  ok(wwUsed > 0, 'the saves count in the account’s storage', String(wwUsed));
+  ok(/Wick relit 1/.test((await api('/api/apps')).data.apps.find((a) => a.id === 'wickwright')?.summary || ''), 'the launcher shows the progress');
+  ok((await WW('/save/run?rev=1', { method: 'DELETE' })).status === 409, 'ending a descent from an old copy is refused');
+  ok((await WW('/save/run?rev=2', { method: 'DELETE' })).status === 200 && (await json(await WW('/state')))?.run === null, 'a finished descent’s save is removed');
+
   // --- Admin console ---
   console.log('\nAdmin console');
   const iconCheck = await api('/api/admin/site-icon');
@@ -250,12 +284,12 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const ujar = cookieFrom(ul);
   const utoken = (await json(ul))?.token;
   const uapps = await json(await fetch(`${B}/api/apps`, { headers: { Authorization: `Bearer ${utoken}` } }));
-  ok(uapps?.apps?.length === 4 && !uapps.apps.some((a) => a.id === 'budget'), 'the launcher only shows the apps the account may use');
+  ok(uapps?.apps?.length === 5 && !uapps.apps.some((a) => a.id === 'budget'), 'the launcher only shows the apps the account may use');
   ok((await get('/docs/api/me', { cookie: ujar })).status === 200 && (await get('/budget/api/auth/me', { cookie: ujar })).status === 403, 'a turned-off app refuses the account');
   ok((await fetch(`${B}/api/admin/console`, { headers: { Authorization: `Bearer ${utoken}` } })).status === 403, 'the console API is for admins only');
   const con = await api('/api/admin/console');
   const row = con.data?.users?.find((u) => u.username === 'appuser');
-  ok(con.status === 200 && row && row.apps.budget.enabled === false && row.apps.documents.enabled === true && con.data.apps.length === 5, 'the console lists every account with its apps', JSON.stringify(row?.apps));
+  ok(con.status === 200 && row && row.apps.budget.enabled === false && row.apps.documents.enabled === true && con.data.apps.length === 6, 'the console lists every account with its apps', JSON.stringify(row?.apps));
   ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: 0 } })).status === 400, 'a zero quota is refused');
   ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: 1000 } })).data?.quota_bytes === 1000, 'set an account’s e-Management quota');
   const big = new FormData();
@@ -308,6 +342,9 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
 
   ok((await fetch(`${B}/ironveil/api/saves/profile`, { method: 'PUT', body: '{"runs":1}', headers: { Cookie: ujar, 'Content-Type': 'text/plain', 'X-Requested-With': 'ironveil' } })).status === 200, 'another account saves a game');
   const uSaves = path.join(tmp, 'ironveil', row.id);
+  ok((await fetch(`${B}/wickwright/api/save/meta`, { method: 'PUT', body: JSON.stringify({ rev: 0, data: { runs: 1 } }), headers: { Cookie: ujar, 'Content-Type': 'application/json', 'X-Requested-With': 'wickwright' } })).status === 200, 'another account saves a Wickwright descent');
+  const uWick = path.join(tmp, 'wickwright', row.id);
+  ok((await json(await WW('/state')))?.meta?.runs === 3, 'one account doesn’t see another’s Wickwright saves');
   ok((await json(await IV('/saves')))?.saves?.profile !== '{"runs":1}', 'one account doesn’t see another’s saves');
   ok((await api(`/api/admin/users/${row.id}/signout`, { method: 'POST' })).status === 200 && (await get('/docs/api/me', { cookie: ujar })).status === 401, '“Sign out everywhere” ends the cookie too');
   const del = await api(`/api/admin/users/${row.id}`, { method: 'DELETE' });
@@ -318,6 +355,6 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const tdb = new DatabaseSync(path.join(tmp, 'tasks', 'tasks.db'), { readOnly: true });
   const tleft = tdb.prepare('SELECT COUNT(*) AS n FROM tasks WHERE user_id = ?').get(row.id).n;
   tdb.close();
-  ok(del.status === 200 && !fs.existsSync(uDocs) && left === 0 && tleft === 0 && !fs.existsSync(uSaves), 'deleting an account removes its data in every app (Ironveil’s saves too)');
+  ok(del.status === 200 && !fs.existsSync(uDocs) && left === 0 && tleft === 0 && !fs.existsSync(uSaves) && !fs.existsSync(uWick), 'deleting an account removes its data in every app (the games’ saves too)');
   return { jar, docId: madeData?.id, taskTitle: other?.title };
 };

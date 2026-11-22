@@ -33,7 +33,7 @@ test('backups: app entries stay inside their folder', () => {
   assert.equal(ok('apps/documents/u1/personal/ansc.db'), true);
   for (const bad of ['apps/documents/../akulavbox.db', 'apps/documents/./x', 'apps/other/x', 'apps/documents/', 'apps/documents/a\\b', 'users/x/y.enc']) assert.equal(ok(bad), false, bad);
   assert.equal(ok('apps/ironveil/u1/run.json'), true);
-  assert.deepEqual(fmt.APP_IDS, ['documents', 'budget', 'tasks', 'ironveil']);
+  assert.deepEqual(fmt.APP_IDS, ['documents', 'budget', 'tasks', 'ironveil', 'wickwright']);
 });
 
 test('backups: a removed app (Koma Shelf) is read past, never restored', () => {
