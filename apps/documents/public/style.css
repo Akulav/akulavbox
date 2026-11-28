@@ -4,52 +4,52 @@
 
 /* ---------- culori ---------- */
 :root, :root[data-theme="light"] {
-  --bg: #f3f5f4;
+  --bg: #f4f6fa;
   --surface: #ffffff;
-  --surface-2: #ecf0ef;
-  --border: #dbe1e0;
-  --border-strong: #c3cecd;
-  --text: #141f22;
-  --text-2: #3f5054;
-  --muted: #58696d;
+  --surface-2: #f0f2f7;
+  --border: #e0e4ec;
+  --border-strong: #c9ceda;
+  --text: #141821;
+  --text-2: #4b5261;
+  --muted: #585f6e;
   --accent: #2563eb;
   --accent-dark: #1d4ed8;
   --accent-soft: rgb(37 99 235 / 0.1);
   --on-accent: #ffffff;
-  --danger: #cc4034;
-  --danger-soft: rgb(204 64 52 / 0.1);
-  --ok: #1d8a5a;
+  --danger: #d70015;
+  --danger-soft: rgb(215 0 21 / 0.1);
+  --ok: #1f9d3e;
   --ok-soft: rgb(29 138 90 / 0.12);
   --warn: #b45309;
-  --overlay: rgb(13 21 24 / 0.45);
-  --shadow: 0 1px 2px rgb(16 24 26 / 0.06);
-  --shadow-lg: 0 1px 2px rgb(16 24 26 / 0.06), 0 18px 44px -18px rgb(16 24 26 / 0.4);
-  --header-bg: rgb(243 245 244 / 0.82);
+  --overlay: rgb(10 12 17 / 0.45);
+  --shadow: 0 1px 2px rgb(16 24 48 / 0.06);
+  --shadow-lg: 0 1px 2px rgb(16 24 48 / 0.06), 0 18px 44px -18px rgb(16 24 48 / 0.4);
+  --header-bg: rgb(244 246 250 / 0.82);
   --radius: 14px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #0d1518;
-  --surface: #131e22;
-  --surface-2: #1c2a2f;
-  --border: #28393f;
-  --border-strong: #3a4f56;
-  --text: #e3ebe9;
-  --text-2: #b6c4c5;
-  --muted: #8ea1a4;
+  --bg: #0a0c11;
+  --surface: #13161d;
+  --surface-2: #1b1f28;
+  --border: #262b36;
+  --border-strong: #363c4a;
+  --text: #f2f4f8;
+  --text-2: #c3c8d3;
+  --muted: #868d9c;
   --accent: #60a5fa;
   --accent-dark: #3b82f6;
   --accent-soft: rgb(96 165 250 / 0.14);
   --on-accent: #061325;
-  --danger: #f06c60;
-  --danger-soft: rgb(240 108 96 / 0.13);
-  --ok: #60c798;
-  --ok-soft: rgb(96 199 152 / 0.13);
+  --danger: #ff6961;
+  --danger-soft: rgb(255 105 97 / 0.13);
+  --ok: #30d158;
+  --ok-soft: rgb(48 209 88 / 0.13);
   --warn: #f0b860;
   --overlay: rgb(0 0 0 / 0.55);
   --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset;
   --shadow-lg: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 44px -16px rgb(0 0 0 / 0.75);
-  --header-bg: rgb(13 21 24 / 0.78);
+  --header-bg: rgb(10 12 17 / 0.78);
   color-scheme: dark;
 }
 /* spațiul de serviciu are altă culoare, ca să se vadă dintr-o privire unde lucrați */

@@ -5,7 +5,7 @@
   "start_url": "/tasks/",
   "scope": "/tasks/",
   "display": "standalone",
-  "background_color": "#0d1518",
+  "background_color": "#0a0c11",
   "theme_color": "#8b5cf6",
   "icons": [
     { "src": "/tasks/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },

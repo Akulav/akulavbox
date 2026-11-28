@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
-const { Readable } = require('node:stream');
+const { Readable, Transform } = require('node:stream');
 const { pipeline, finished } = require('node:stream/promises');
 const { once } = require('node:events');
 const { tx } = require('./db');
@@ -71,15 +71,26 @@ function createExportStream(store) {
 }
 
 // Citește arhiva în folderul `stage`; întoarce conținutul db.json și numele fișierelor primite.
-async function readArchive(input, stage) {
-  const src = zlib.createBrotliDecompress();
-  input.on('error', (e) => src.destroy(e));
-  input.pipe(src);
+async function readArchive(input, stage, maxBytes = Infinity) {
+  const brotli = zlib.createBrotliDecompress();
+  input.on('error', (e) => brotli.destroy(e));
+  // Ce se dezarhivează nu poate depăși spațiul liber al contului: o încărcare fără Content-Length
+  // sau o arhivă mică ce se umflă la decomprimare (o „bombă” Brotli) ar umple altfel discul.
+  let seen = 0;
+  const src = new Transform({
+    transform(chunk, enc, cb) {
+      seen += chunk.length;
+      if (seen > maxBytes) return cb(bad('Arhiva nu încape în spațiul de stocare al contului. Eliberați spațiu sau cereți administratorului mai mult.'));
+      cb(null, chunk);
+    },
+  });
+  brotli.on('error', (e) => src.destroy(e));
+  input.pipe(brotli).pipe(src);
   try {
     return await parseArchive(src, stage);
   } catch (e) {
     // Citim restul încărcării până la capăt, altfel browserul vede o conexiune întreruptă în loc de mesajul de eroare.
-    input.unpipe(src);
+    input.unpipe(brotli);
     if (!input.readableEnded && !input.destroyed) {
       input.resume();
       await once(input, 'end').catch(() => {});
@@ -175,10 +186,10 @@ async function parseArchive(src, stage) {
   return { data: JSON.parse(dbJson.toString()), files };
 }
 
-async function importArchive(input, { db, uploadDir: UPLOAD_DIR, dir }) {
+async function importArchive(input, { db, uploadDir: UPLOAD_DIR, dir }, { maxBytes = Infinity } = {}) {
   const stage = fs.mkdtempSync(path.join(dir, 'import-'));
   try {
-    const { data, files } = await readArchive(input, stage);
+    const { data, files } = await readArchive(input, stage, maxBytes);
     if (data.format !== 1 || !data.tables || !TABLES.every((t) => Array.isArray(data.tables[t]))) {
       throw bad('Versiune de backup necunoscută.');
     }

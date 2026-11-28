@@ -43,6 +43,7 @@ Notes for working on AkulavBox, a self-hosted personal cloud made by Akulav. Aku
 - Validate input at the route: trim and cap strings (`cleanName`, `cleanTitle`), check ownership, and return `{ error }` with 400 or 404. Errors are written as user-facing sentences.
 - Frontend: no build step. Vue 3 Options/Composition hybrid with string templates (`/*html*/`) and Tailwind classes using the theme tokens (`bg-surface`, `text-muted`, `text-accent`, …) defined as CSS variables in `index.html`. Add icons to `components/Icon.js` (Lucide paths).
 - New frontend modules need a `<link rel="modulepreload">` in `index.html`. The import map must stay **above** all module preloads.
+- Every page has a strict CSP (`assets.js` `pageCsp`): its inline `<script>` blocks are allowed by hash automatically, but inline event handlers (`onclick="…"`, also in `innerHTML` strings) and scripts from other sites are blocked. Attach listeners from script.
 - Use `api()` from `lib/api.js` for requests, `attempt()` / `toast` / `confirmDialog` / `promptDialog` from `lib/ui.js` for feedback, and `moveToTrash()` from `lib/trash.js` for deletes (it shows Undo, so skip the confirmation).
 - Motion: use the existing classes (`stagger`, `rise`, `lift`, `zoom-media`, `pop`/`fade`/`page` transitions). Anything continuous must stop under `html[data-motion="off"]` and `prefers-reduced-motion`.
 - Comments explain *why*, briefly, in the style already in the file.

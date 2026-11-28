@@ -29,7 +29,7 @@ async function icons(svgName, out, where = dir) {
   const svg = fs.readFileSync(path.join(where, svgName));
   const render = (size) => sharp(svg, { density: Math.ceil(72 * size / 64) * 2 }).resize(size, size).png().toBuffer();
   // maskable icons keep the artwork inside the central ~80%, on a solid background
-  const tile = async (size, inner) => sharp({ create: { width: size, height: size, channels: 4, background: '#0D1518' } })
+  const tile = async (size, inner) => sharp({ create: { width: size, height: size, channels: 4, background: '#0A0C11' } })
     .composite([{ input: await render(inner), gravity: 'center' }]).png().toBuffer();
   const written = [];
   const write = (name, buf) => { fs.writeFileSync(path.join(where, name), buf); written.push(path.relative(path.join(__dirname, '..'), path.join(where, name)).split(path.sep).join('/')); };

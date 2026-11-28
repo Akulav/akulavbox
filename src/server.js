@@ -26,6 +26,7 @@ fastify.server.requestTimeout = 0;
 fastify.server.headersTimeout = 60_000;
 
 const db = require('./core/db');
+const session = require('./core/session');
 const apps = require('./core/apps');
 const instance = require('./core/instance');
 const activity = require('./core/activity');
@@ -55,6 +56,8 @@ fastify.addHook('onSend', async (request, reply, payload) => {
   if (!reply.hasHeader('Content-Security-Policy') && /^text\/html/.test(String(reply.getHeader('content-type') || ''))) {
     reply.header('Content-Security-Policy', "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
   }
+  // over HTTPS (directly, or behind a proxy with TRUST_PROXY=1), browsers never fall back to plain http
+  if (!reply.hasHeader('Strict-Transport-Security') && session.isHttps(request)) reply.header('Strict-Transport-Security', 'max-age=31536000');
   // nothing in the app needs these (calls were removed in 3.0)
   reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   return payload;

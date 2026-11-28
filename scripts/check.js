@@ -424,6 +424,17 @@ async function main() {
       const page = await api('/', { raw: true, auth: false });
       ok(/object-src 'none'/.test(page.headers.get('content-security-policy') || '') && /frame-ancestors/.test(page.headers.get('content-security-policy') || ''), 'the app page has a restrictive CSP');
       ok(!page.headers.get('x-powered-by'), 'the server doesn’t announce its version on every response');
+      // every page lets only its own scripts run: files from this server, and its inline ones by hash
+      for (const p of ['/', '/login', '/box/', '/admin', '/connect']) {
+        const r = await api(p, { auth: false });
+        const csp = r.headers.get('content-security-policy') || '';
+        const script = (/script-src ([^;]*)/.exec(csp) || [])[1] || '';
+        const inline = [...String(r.data).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/\ssrc=/.test(m[1] || '') && m[2].trim());
+        const hashed = inline.every((m) => script.includes(`'sha256-${crypto.createHash('sha256').update(m[2]).digest('base64')}'`));
+        ok(/'self'/.test(script) && !/unsafe-inline/.test(script) && hashed && /default-src 'self'/.test(csp), `${p}: scripts only from this server, its inline ones by hash`);
+      }
+      const sts = await api('/api/health', { auth: false, headers: { 'X-Forwarded-Proto': 'https' } });
+      ok(!sts.headers.get('strict-transport-security'), 'no HSTS over plain http (X-Forwarded-Proto is ignored without TRUST_PROXY)');
       ok((await api('/api/items/move', { method: 'POST', body: { files: [{ id: 1 }], folders: [[1]], folder_id: { x: 1 } } })).status === 200, 'malformed ids in a bulk move are ignored, not a server error');
       ok((await api('/api/user/profile', { method: 'PATCH', body: { profile_image: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' } })).status === 400, 'SVG profile photos are refused');
       const badJson = await api('/api/folders', { method: 'POST', body: '{"name":', headers: { 'Content-Type': 'application/json' } });

@@ -151,6 +151,26 @@ function withCompiledTailwind(file, html) {
   return html.replace(TW_SCRIPT, '').replace(TW_STYLE, `<link rel="stylesheet" href="${url}">`);
 }
 
+/**
+ * The Content-Security-Policy of a page: scripts only from this server, plus its own inline scripts by
+ * hash (the theme bootstrap, the import map), so injected markup can never run script. 'unsafe-eval'
+ * is for Vue's string-template compiler; blob: and data: are for media, PDFs and previews made in the
+ * page. Browsers hash the text with line endings normalised, so CRLF checkouts hash the same.
+ */
+function pageCsp(html) {
+  const hashes = [];
+  for (const m of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+    if (/\ssrc=/.test(m[1] || '') || !m[2].trim()) continue;
+    hashes.push(`'sha256-${crypto.createHash('sha256').update(m[2].replace(/\r\n?/g, '\n')).digest('base64')}'`);
+  }
+  return [
+    "default-src 'self'", ["script-src 'self' 'unsafe-eval'", ...hashes].join(' '), "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:", "img-src 'self' data: blob:", "media-src 'self' data: blob:", "connect-src 'self'",
+    "worker-src 'self' blob:", "frame-src 'self' blob: data:", "manifest-src 'self'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+  ].join('; ');
+}
+
 /** A page's HTML with its asset URLs versioned (kept until the revision changes) */
 const pages = new Map();
 function page(file) {
@@ -158,7 +178,7 @@ function page(file) {
   let p = pages.get(file);
   if (!p) {
     const html = rewrite(withCompiledTailwind(file, fs.readFileSync(file, 'utf-8')));
-    p = { html, etag: `"${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 16)}"` };
+    p = { html, csp: pageCsp(html), etag: `"${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 16)}"` };
     pages.set(file, p);
   }
   return p;
@@ -167,7 +187,7 @@ function page(file) {
 /** Send a page (no-cache, with an ETag: the HTML is small, its assets are what get cached) */
 function sendPage(request, reply, file) {
   const p = page(file);
-  reply.header('Cache-Control', 'no-cache').header('ETag', p.etag);
+  reply.header('Cache-Control', 'no-cache').header('ETag', p.etag).header('Content-Security-Policy', p.csp);
   if (request.headers['if-none-match'] === p.etag) return reply.code(304).send();
   return reply.type('text/html; charset=utf-8').send(p.html);
 }

@@ -2,6 +2,19 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 7.1.0 (2026-11-29)
+
+### Added
+- **AV1 on the graphics card.** Link downloads, trims and "Convert to AV1" use a GPU that can encode AV1 when the server has one: NVIDIA (NVENC, RTX 40 and newer), Intel (Quick Sync: Arc, Core Ultra), AMD (AMF, RX 7000 and newer) or VA-API on Linux. Each one ffmpeg lists is tried on a few frames at start, and the CPU encoders (SVT-AV1, libaom) stay the fallback, so nothing changes on a server without one. `VIDEO_ENCODER=cpu` keeps encoding on the CPU; the Admin panel shows which encoder is in use.
+
+### Changed
+- **One palette with the owner's other projects.** The neutrals of every app (backgrounds, surfaces, lines, text) are now the blue-grey ones shared with auto-node and akulav.github.io instead of a teal-tinted ink, in dark and light; the green, red and blue of status messages come from the same set. AkulavBox's brass and each app's own accent are unchanged. The mark's tile and the PNG/ICO icons follow.
+
+### Security
+- **A strict Content-Security-Policy on every page** (the launcher, sign-in, Admin, AI connectors, Trove): scripts only from the server itself, plus each page's own inline scripts by hash, so markup that slipped into a page could never run script. Before, these pages only had `object-src`, `base-uri`, `form-action` and `frame-ancestors`. The launcher's two inline `onclick` buttons became listeners.
+- **HSTS** (`Strict-Transport-Security`) on every response served over HTTPS, directly or behind a proxy with `TRUST_PROXY=1` (e-Management already had it).
+- **e-Management's backup import can't fill the disk.** The archive was checked against the account's free space by its `Content-Length` only: an upload without one (chunked) or a small archive that unpacks to gigabytes went through. What it unpacks is now counted as it streams and stopped past the account's room.
+
 ## 7.0.0 (2026-11-28)
 
 ### Removed

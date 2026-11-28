@@ -5,8 +5,8 @@ import { saveMeta } from '../lib/library.js';
 import { storage } from '../lib/api.js';
 
 const THEMES = {
-  dark: { body: { color: '#e3ebe9 !important', background: '#0d1518 !important' }, 'a, a:link, a:visited': { color: '#e8a33d !important' }, 'p, li, span, div, h1, h2, h3, h4, td': { color: 'inherit !important' } },
-  light: { body: { color: '#142120 !important', background: '#ffffff !important' }, 'a, a:link, a:visited': { color: '#a8680e !important' } },
+  dark: { body: { color: '#f2f4f8 !important', background: '#0a0c11 !important' }, 'a, a:link, a:visited': { color: '#e8a33d !important' }, 'p, li, span, div, h1, h2, h3, h4, td': { color: 'inherit !important' } },
+  light: { body: { color: '#141821 !important', background: '#ffffff !important' }, 'a, a:link, a:visited': { color: '#a8680e !important' } },
   sepia: { body: { color: '#3b2f22 !important', background: '#f4ecd8 !important' }, 'a, a:link, a:visited': { color: '#8a5a12 !important' } },
 };
 

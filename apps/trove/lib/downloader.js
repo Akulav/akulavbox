@@ -1,4 +1,5 @@
 const { spawn, execFile, execFileSync } = require('child_process');
+const hwenc = require('./hwenc');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
@@ -72,6 +73,15 @@ function execTextAsync(bin, args, timeout = 15000) {
 }
 
 let tools = null;
+/** AV1 is possible with a GPU encoder (hwenc.js) or a CPU one in ffmpeg */
+const canAv1 = (t) => !!(t.hw || t.av1);
+/** ffmpeg arguments for an AV1 encode: { input, output } (the GPU's when there is one), or null */
+function av1Args(t, { keyframes = false } = {}) {
+  if (t.hw) return hwenc.argsFor(t.hw);
+  if (t.av1 === 'libsvtav1') return { input: [], output: ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35', ...(keyframes ? ['-g', '240'] : []), '-pix_fmt', 'yuv420p'] };
+  if (t.av1 === 'libaom-av1') return { input: [], output: ['-c:v', 'libaom-av1', '-crf', '34', '-b:v', '0', '-cpu-used', '8', '-row-mt', '1', '-pix_fmt', 'yuv420p'] };
+  return null;
+}
 function describe(ytdlp, ffmpeg, ytOut, helpOut, ffOut, encOut) {
   const ytVersion = ytOut.split('\n')[0] || null;
   // yt-dlp 2025.11+ can use Node as its JavaScript runtime; older builds don't know the option
@@ -90,7 +100,8 @@ function detect(force = false) {
   const { ytdlp, ffmpeg } = installer.paths();
   const yt = execText(ytdlp, ['--version']);
   const ff = execText(ffmpeg, ['-version']);
-  tools = describe(ytdlp, ffmpeg, yt, yt ? execText(ytdlp, ['--help'], 30000) : '', ff, ff ? execText(ffmpeg, ['-hide_banner', '-encoders']) : '');
+  // the GPU encoder found by detectAsync stays (probing it here would block)
+  tools = { ...describe(ytdlp, ffmpeg, yt, yt ? execText(ytdlp, ['--help'], 30000) : '', ff, ff ? execText(ffmpeg, ['-hide_banner', '-encoders']) : ''), hw: ff ? tools?.hw ?? null : null };
   return tools;
 }
 /**
@@ -102,16 +113,21 @@ function detectAsync() {
   if (detecting) return detecting;
   const { ytdlp, ffmpeg } = installer.paths();
   detecting = Promise.all([execTextAsync(ytdlp, ['--version']), execTextAsync(ytdlp, ['--help'], 30000), execTextAsync(ffmpeg, ['-version']), execTextAsync(ffmpeg, ['-hide_banner', '-encoders'])])
-    .then(([yt, help, ff, enc]) => { tools = describe(ytdlp, ffmpeg, yt, help, ff, enc); return tools; })
+    .then(async ([yt, help, ff, enc]) => {
+      // a GPU that encodes AV1 is tried once here, off the event loop (hwenc.js)
+      const hw = ff ? await hwenc.pick(ffmpeg, enc) : null;
+      tools = { ...describe(ytdlp, ffmpeg, yt, help, ff, enc), hw };
+      return tools;
+    })
     .finally(() => { detecting = null; });
   return detecting;
 }
 const status = () => {
   const t = detect();
   const s = installer.state;
-  return { enabled: ENABLED, available: ENABLED && !!t.ytVersion, ytdlp: t.ytVersion, ffmpeg: t.ffVersion, av1: AV1 && !!t.av1,
+  return { enabled: ENABLED, available: ENABLED && !!t.ytVersion, ytdlp: t.ytVersion, ffmpeg: t.ffVersion, av1: AV1 && canAv1(t),
     // "Convert to AV1" on a library video only needs the encoder (VIDEO_AV1=off is about downloads)
-    convert: ENABLED && !!t.ffVersion, encode_av1: ENABLED && !!t.av1, installing: s.installing, step: s.step, error: s.error, autoInstall: installer.auto };
+    convert: ENABLED && !!t.ffVersion, encode_av1: ENABLED && canAv1(t), encoder: hwenc.label(t.hw || t.av1), installing: s.installing, step: s.step, error: s.error, autoInstall: installer.auto };
 };
 
 // --- link checks ------------------------------------------------------------
@@ -559,7 +575,7 @@ async function download(job, work) {
   const files = fs.readdirSync(work).map(n => ({ n, p: path.join(work, n), s: fs.statSync(path.join(work, n)).size }));
   const media = files.filter(f => f.n.startsWith('media.')).sort((a, b) => b.s - a.s)[0];
   if (!media) throw new Error('The download didn’t produce a file (it may be larger than your free space)');
-  if (kind === 'video' && AV1 && t.av1) {
+  if (kind === 'video' && AV1 && canAv1(t)) {
     const smaller = await toAv1(id, media.p, Number(info.duration) || 0);
     throwIfCancelled(id);
     if (smaller) { media.p = smaller; media.n = path.basename(smaller); }
@@ -697,14 +713,12 @@ async function trimMedia(job, work) {
   // available, so it stays small), audio to AAC in M4A
   const ext = exact ? (audio ? '.m4a' : '.mp4') : srcExt;
   const out = path.join(work, `trimmed${ext}`);
-  const videoEnc = t.av1 === 'libsvtav1' ? ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35']
-    : t.av1 === 'libaom-av1' ? ['-c:v', 'libaom-av1', '-crf', '34', '-b:v', '0', '-cpu-used', '8', '-row-mt', '1']
-    : ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20'];
+  const enc = av1Args(t) || { input: [], output: ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p'] };
   const faststart = ['.mp4', '.m4v', '.mov', '.m4a'].includes(ext) ? ['-movflags', '+faststart'] : [];
-  const cut = ['-ss', String(start), '-i', src, '-t', String(length)];
+  const cut = [...(exact && !audio ? enc.input : []), '-ss', String(start), '-i', src, '-t', String(length)];
   const args = !exact ? [...cut, '-map', '0', '-c', 'copy', '-avoid_negative_ts', 'make_zero', ...faststart, out]
     : audio ? [...cut, '-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', '192k', ...faststart, out]
-    : [...cut, '-map', '0:v:0', '-map', '0:a?', ...videoEnc, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', ...faststart, out];
+    : [...cut, '-map', '0:v:0', '-map', '0:a?', ...enc.output, '-c:a', 'aac', '-b:a', '160k', ...faststart, out];
   update(id, { status: 'converting', progress: 0.1 });
   await ffmpegWithProgress(id, args, length);
   throwIfCancelled(id);
@@ -756,9 +770,7 @@ function toAv1(jobId, src, duration, { strict = false } = {}) {
   const codec = codecOf(src);
   if (!codec || codec === 'av1') return Promise.resolve(null);
   const out = path.join(path.dirname(src), 'av1.mp4');
-  const encoder = t.av1 === 'libsvtav1'
-    ? ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35', '-g', '240']
-    : ['-c:v', 'libaom-av1', '-crf', '34', '-b:v', '0', '-cpu-used', '8', '-row-mt', '1'];
+  const encoder = av1Args(t, { keyframes: true });
   // Waiting for the encoder doesn't need a download slot: give it back so the next
   // download can start. Only a few finished downloads may wait (each sits on disk).
   const released = encodeWaiting < ENCODE_BACKLOG;
@@ -770,7 +782,7 @@ function toAv1(jobId, src, duration, { strict = false } = {}) {
     update(jobId, { status: 'converting', progress: 0, speed: null });
     let last = 0;
     try {
-      await spawnFor(jobId, t.ffmpeg, ['-hide_banner', '-nostats', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a?', ...encoder, '-pix_fmt', 'yuv420p',
+      await spawnFor(jobId, t.ffmpeg, ['-hide_banner', '-nostats', '-y', ...encoder.input, '-i', src, '-map', '0:v:0', '-map', '0:a?', ...encoder.output,
         '-c:a', 'copy', '-movflags', '+faststart', '-progress', 'pipe:1', out], {
         name: 'ffmpeg',
         onLine: (line) => {
@@ -806,7 +818,7 @@ const fmtBytes = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n
 async function encodeAv1(job, work) {
   const { id, owner_id: ownerId } = job;
   const t = detect();
-  if (!t.av1) throw new Error('Converting to AV1 needs ffmpeg with an AV1 encoder, which this server doesn’t have yet.');
+  if (!canAv1(t)) throw new Error('Converting to AV1 needs ffmpeg with an AV1 encoder, which this server doesn’t have yet.');
   const fileId = AV1_RE.exec(job.url)[1];
   const video = db.prepare('SELECT * FROM files WHERE id = ? AND owner_id = ? AND trashed_at IS NULL').get(fileId, ownerId);
   if (!video) throw new Error('The video is no longer in your library.');

@@ -305,7 +305,7 @@ createApp({
     const toggleTheme = () => {
       theme.value = theme.value === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = theme.value;
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.value === 'dark' ? '#0D1518' : '#F3F5F4');
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.value === 'dark' ? '#0A0C11' : '#F4F6FA');
       storage.write('akulavTheme', theme.value);
     };
 

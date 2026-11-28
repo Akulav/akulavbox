@@ -9,7 +9,7 @@ import { lib } from '../lib/cdn.js';
 const applyTheme = (choice) => {
   const t = choice === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : choice;
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#0D1518' : '#F3F5F4');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#0A0C11' : '#F4F6FA');
 };
 
 export default {

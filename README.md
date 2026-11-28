@@ -53,7 +53,7 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Encryption at rest** | AES-256-CTR. Each chunk is encrypted as it arrives, and range requests (video seeking) decrypt from any offset |
 | **Photos** | Collections and albums, justified "natural shape" grids, slideshow, server-side thumbnails via `sharp` (the browser makes them if `sharp` is missing) |
 | **Music** | Library, playlists you can reorder by dragging, an Artists view, tag filters, trimming, favorites, artwork, shuffle everywhere, multi-select (shift-click ranges) to play, file, remove or delete songs, a player that keeps playing while you browse, and media-key support |
-| **Download from a link** | Paste a YouTube, Vimeo, SoundCloud or other link (playlists and channels too). Title, creator, date, cover and length are filled in, and video is kept as space-efficient AV1. Age-restricted videos work with your saved sign-in cookies. yt-dlp and ffmpeg install themselves |
+| **Download from a link** | Paste a YouTube, Vimeo, SoundCloud or other link (playlists and channels too). Title, creator, date, cover and length are filled in, and video is kept as space-efficient AV1, encoded on the GPU when it can (NVIDIA, Intel, AMD). Age-restricted videos work with your saved sign-in cookies. yt-dlp and ffmpeg install themselves |
 | **Videos and books** | Video collections with play-all and shuffle, a Creators view, **save any video as a song**, **trim** (fast lossless or frame-exact), covers generated automatically, participants, tags, series, and ratings. The EPUB reader remembers your page |
 | **Documents** (e-Management) | Two separate spaces per account, *Personal* and *Serviciu* (work), each with its own categories, tags and documents with up to 10 attachments of 50 MB; PDFs and images open in the browser; export and import of a whole space |
 | **Budget** (Florin) | Transactions in 30+ currencies converted at stored rates, monthly budgets per category, a dashboard, analytics charts and CSV export |
@@ -61,7 +61,7 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **AI connector** | An MCP server at `/mcp` with tools across every app (read, and with permission write), OAuth 2.1 with PKCE so Claude connects with just the address, revocable per-app tokens, and the same tools over plain HTTP |
 | **Accounts** | The Admin console: per-account access to each app, one storage space per account (with optional per-app limits inside it), what each account stores in each app, defaults for new accounts, roles, password resets and "sign out everywhere" |
 | **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, a **storage check**, and **one-click updates** from GitHub |
-| **Security** | Revocable sessions, sign-in rate limiting, timing-safe login, tokens kept out of logs and `Referer` headers, a sandbox for uploaded HTML and SVG, and CSRF protection in every app |
+| **Security** | Revocable sessions, sign-in rate limiting, timing-safe login, tokens kept out of logs and `Referer` headers, a sandbox for uploaded HTML and SVG, a strict Content-Security-Policy on every page (scripts only from the server, inline ones by hash), HSTS over HTTPS, and CSRF protection in every app |
 | **Polish** | Light, dark, and system themes, keyboard shortcuts (press `?` in Trove), installable as an app, offline and update banners |
 
 ## 🧰 Requirements
@@ -113,6 +113,7 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `AUTO_INSTALL_TOOLS` | on | `0` stops Trove installing yt-dlp and ffmpeg into `data/tools/` |
 | `YTDLP_PATH` / `FFMPEG_PATH` | auto | Use your own copies instead |
 | `VIDEO_AV1` | on | `off` keeps downloaded video in whatever format the site serves |
+| `VIDEO_ENCODER` | `auto` | AV1 encoder: `auto` uses a GPU that can encode AV1 (NVIDIA NVENC, Intel Quick Sync, AMD AMF, VA-API on Linux) when one works, else the CPU; `cpu` never uses the GPU; or name one (`av1_nvenc`, `av1_qsv`, `av1_amf`, `av1_vaapi`) |
 | `DOWNLOAD_PARALLEL` | `3` | Downloads running at the same time |
 | `ENCODE_BACKLOG` | `4` | Downloaded videos that may wait for the AV1 encoder without holding a download slot |
 | `DOWNLOAD_STALL_SECONDS` | `180` | A download that receives nothing for this long is stopped and retried |

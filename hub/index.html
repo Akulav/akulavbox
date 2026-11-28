@@ -13,7 +13,7 @@
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#0D1518">
+  <meta name="theme-color" content="#0A0C11">
   <script>
     // links from before 4.0 (/#/files/…) belong to Trove, which lives at /box/
     if (/^#\//.test(location.hash)) location.replace('/box/' + location.hash);
@@ -24,7 +24,9 @@
         var b = document.getElementById('boot');
         if (!b || b.hidden || b.getAttribute('data-stuck')) return;
         b.setAttribute('data-stuck', '1');
-        b.innerHTML = '<div style="text-align:center;max-width:420px;padding:0 16px"><p style="margin:0 0 6px;font-weight:600">Your apps didn’t load.</p><p style="margin:0 0 14px;font-size:13px">' + why + '</p><button class="btn btn-primary" onclick="location.reload()">Reload</button> <a class="btn" href="/login?out=1">Sign in again</a></div>';
+        b.innerHTML = '<div style="text-align:center;max-width:420px;padding:0 16px"><p style="margin:0 0 6px;font-weight:600">Your apps didn’t load.</p><p style="margin:0 0 14px;font-size:13px">' + why + '</p><button class="btn btn-primary" type="button">Reload</button> <a class="btn" href="/login?out=1">Sign in again</a></div>';
+        // no inline onclick: the page's CSP allows only hashed scripts
+        b.querySelector('button').addEventListener('click', function () { location.reload(); });
       };
       window.addEventListener('error', function (e) { stuck('Something on this page failed to start' + (e && e.message ? ': ' + String(e.message).replace(/[<>&]/g, '') : '') + '. Reloading usually fixes it.'); });
       window.addEventListener('unhandledrejection', function () { stuck('A request failed. Check your connection, then reload.'); });

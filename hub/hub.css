@@ -1,39 +1,39 @@
 /* The pages around the apps: sign-in, the launcher and the Admin console.
    Same tokens as AkulavBox (frontend/index.html), so moving between them feels like one product. */
 :root, :root[data-theme="dark"] {
-  --bg: 13 21 24;
-  --surface: 19 30 34;
-  --elevated: 28 42 47;
-  --line: 40 57 63;
-  --fg: 227 235 233;
-  --muted: 142 161 164;
-  --faint: 92 111 116;
+  --bg: 10 12 17;
+  --surface: 19 22 29;
+  --elevated: 27 31 40;
+  --line: 38 43 54;
+  --fg: 242 244 248;
+  --muted: 134 141 156;
+  --faint: 96 103 118;
   --accent: 232 163 61;
   --accent-hi: 247 199 102;
   --accent-fg: 28 19 5;
   --teal: 95 179 161;
-  --danger: 240 108 96;
-  --ok: 96 199 152;
-  --info: 110 168 230;
+  --danger: 255 105 97;
+  --ok: 48 209 88;
+  --info: 91 157 255;
   --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 40px -18px rgb(0 0 0 / 0.7);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: 243 245 244;
+  --bg: 244 246 250;
   --surface: 255 255 255;
-  --elevated: 236 240 239;
-  --line: 219 225 224;
-  --fg: 20 31 34;
-  --muted: 88 105 109;
-  --faint: 140 154 157;
+  --elevated: 240 242 247;
+  --line: 224 228 236;
+  --fg: 20 24 33;
+  --muted: 88 95 110;
+  --faint: 125 132 148;
   --accent: 196 124 22;
   --accent-hi: 232 163 61;
   --accent-fg: 255 255 255;
   --teal: 46 134 116;
-  --danger: 204 64 52;
-  --ok: 32 150 98;
-  --info: 46 116 196;
-  --shadow: 0 1px 2px rgb(16 24 26 / 0.06), 0 14px 34px -20px rgb(16 24 26 / 0.35);
+  --danger: 215 0 21;
+  --ok: 31 157 62;
+  --info: 45 111 232;
+  --shadow: 0 1px 2px rgb(16 24 48 / 0.06), 0 14px 34px -20px rgb(16 24 48 / 0.35);
   color-scheme: light;
 }
 

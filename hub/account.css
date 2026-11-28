@@ -1,13 +1,13 @@
 /* <akb-account> (hub/account.js): the account menu every app shares. Inside a shadow root, so the
    app's own styles don't reach it; the colours are AkulavBox's, the accent is the app's. */
 :host {
-  --bg: 13 21 24;
-  --surface: 19 30 34;
-  --elevated: 28 42 47;
-  --line: 40 57 63;
-  --fg: 227 235 233;
-  --muted: 142 161 164;
-  --danger: 240 108 96;
+  --bg: 10 12 17;
+  --surface: 19 22 29;
+  --elevated: 27 31 40;
+  --line: 38 43 54;
+  --fg: 242 244 248;
+  --muted: 134 141 156;
+  --danger: 255 105 97;
   --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 44px -16px rgb(0 0 0 / 0.75);
   display: inline-flex;
   align-items: center;
@@ -17,14 +17,14 @@
   color: rgb(var(--fg));
 }
 :host([theme='light']) {
-  --bg: 243 245 244;
+  --bg: 244 246 250;
   --surface: 255 255 255;
-  --elevated: 236 240 239;
-  --line: 219 225 224;
-  --fg: 20 31 34;
-  --muted: 88 105 109;
-  --danger: 204 64 52;
-  --shadow: 0 1px 2px rgb(16 24 26 / 0.06), 0 16px 40px -18px rgb(16 24 26 / 0.4);
+  --elevated: 240 242 247;
+  --line: 224 228 236;
+  --fg: 20 24 33;
+  --muted: 88 95 110;
+  --danger: 215 0 21;
+  --shadow: 0 1px 2px rgb(16 24 48 / 0.06), 0 16px 40px -18px rgb(16 24 48 / 0.4);
 }
 :host([expanded]) { display: flex; width: 100%; }
 * { box-sizing: border-box; }

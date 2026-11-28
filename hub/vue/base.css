@@ -4,26 +4,26 @@
    text-ink-3, border-line, bg-brand, …). Outside Tailwind's layers, so these win over a utility
    unless the utility has "!". */
 :root {
-  --bg: #f3f5f4;
+  --bg: #f4f6fa;
   --surface: #ffffff;
-  --surface-2: #ecf0ef;
-  --border: #dbe1e0;
-  --text: #141f22;
-  --text-2: #3f5054;
-  --text-3: #58696d;
+  --surface-2: #f0f2f7;
+  --border: #e0e4ec;
+  --text: #141821;
+  --text-2: #4b5261;
+  --text-3: #585f6e;
   --gold: #e7a727;
   --danger: #d43c3b;
   --warning: #b97900;
   color-scheme: light;
 }
 .dark {
-  --bg: #0d1518;
-  --surface: #131e22;
-  --surface-2: #1c2a2f;
-  --border: #28393f;
-  --text: #e3ebe9;
-  --text-2: #b6c4c5;
-  --text-3: #8ea1a4;
+  --bg: #0a0c11;
+  --surface: #13161d;
+  --surface-2: #1b1f28;
+  --border: #262b36;
+  --text: #f2f4f8;
+  --text-2: #c3c8d3;
+  --text-3: #868d9c;
   --gold: #f0b840;
   --danger: #ef6b6a;
   --warning: #e0a32e;

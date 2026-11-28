@@ -55,9 +55,9 @@ const ICONS = {
 };
 // Hue per kind, used as a tinted tile behind the icon
 const TINTS = {
-  image: '#5fb3a1', svg: '#5fb3a1', video: '#d0806b', audio: '#c78bd8', pdf: '#e0655a', markdown: '#8ea1a4', text: '#8ea1a4',
+  image: '#5fb3a1', svg: '#5fb3a1', video: '#d0806b', audio: '#c78bd8', pdf: '#e0655a', markdown: '#868d9c', text: '#868d9c',
   csv: '#59b97f', sheet: '#59b97f', json: '#e8a33d', code: '#6fa8e6', html: '#e08a4f', docx: '#5b8ee6',
-  zip: '#b39b6b', archive: '#b39b6b', epub: '#c9925a', other: '#8ea1a4',
+  zip: '#b39b6b', archive: '#b39b6b', epub: '#c9925a', other: '#868d9c',
 };
 export const iconFor = (kind) => ICONS[kind] || 'file';
 export const tintFor = (kind) => TINTS[kind] || TINTS.other;

@@ -10,9 +10,9 @@ const GB = 1024 ** 3;
 const PART_LABEL = {
   files: ['Files', 'Everyone’s encrypted files', '#E8A33D'],
   thumbnails: ['Thumbnails', 'Photo previews cache', '#5fb3a1'],
-  database: ['Database', 'Accounts, folders, albums, playlists', '#6ea8e6'],
+  database: ['Database', 'Accounts, folders, albums, playlists', '#5b9dff'],
   uploads_in_progress: ['Uploads in progress', 'Unfinished uploads, cleared after 24 h', '#d0806b'],
-  backups: ['Backups', 'Scheduled backups, snapshots before upgrades, data replaced by a restore', '#8ea1a4'],
+  backups: ['Backups', 'Scheduled backups, snapshots before upgrades, data replaced by a restore', '#868d9c'],
 };
 
 export default {
@@ -92,7 +92,7 @@ export default {
               <span class="chip" :class="sys.downloader.available ? 'chip-ok' : sys.downloader.installing ? 'chip-accent' : '!bg-danger/15 !text-danger'">{{ sys.downloader.available ? 'Ready' : sys.downloader.installing ? 'Installing' : 'Not available' }}</span>
             </div>
             <p class="text-[12px] text-muted leading-relaxed">
-              yt-dlp {{ sys.downloader.ytdlp || '—' }} · ffmpeg {{ sys.downloader.ffmpeg || '—' }}<template v-if="sys.downloader.av1"> · AV1 conversion on</template>
+              yt-dlp {{ sys.downloader.ytdlp || '—' }} · ffmpeg {{ sys.downloader.ffmpeg || '—' }}<template v-if="sys.downloader.av1"> · AV1 conversion on<template v-if="sys.downloader.encoder"> ({{ sys.downloader.encoder }})</template></template>
             </p>
             <p v-if="sys.downloader.installing" class="text-[12px] text-accent mt-1 flex items-center gap-1.5"><Icon name="loader" :size="12" />{{ sys.downloader.step }}</p>
             <p v-else-if="sys.downloader.error" class="text-[12px] text-danger mt-1">{{ sys.downloader.error }}</p>
@@ -202,7 +202,7 @@ export default {
     const parts = computed(() => {
       if (!sys.value) return [];
       const total = sys.value.app_bytes || 1;
-      return Object.entries(sys.value.parts).map(([key, p]) => ({ key, label: PART_LABEL[key]?.[0] || key, hint: PART_LABEL[key]?.[1] || '', color: PART_LABEL[key]?.[2] || '#8ea1a4',
+      return Object.entries(sys.value.parts).map(([key, p]) => ({ key, label: PART_LABEL[key]?.[0] || key, hint: PART_LABEL[key]?.[1] || '', color: PART_LABEL[key]?.[2] || '#868d9c',
         bytes: p.bytes, files: key === 'database' ? 0 : p.files, share: (p.bytes / total) * 100 })).sort((a, b) => b.bytes - a.bytes);
     });
     const uptime = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };

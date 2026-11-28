@@ -31,13 +31,15 @@ module.exports = async function backupAndAudit(app, { auth, requireUser, audit }
     // spațiul înlocuit (mărimea arhivei este aproape cea a fișierelor din ea).
     const size = Number(req.headers['content-length']) || 0;
     const freed = Number(req.store.db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM document_files').get().n);
-    if (size > apps.room(req.user.id, 'documents') + freed) {
+    const room = apps.room(req.user.id, 'documents') + freed;
+    if (size > room) {
       req.body.resume();
       throw fail(413, 'Arhiva nu încape în spațiul de stocare al contului. Eliberați spațiu sau cereți administratorului mai mult.');
     }
     importing.add(req.user.id);
     try {
-      const r = await backup.importArchive(req.body, req.store);
+      // fără Content-Length (chunked) mărimea se verifică pe parcurs; db.json și antetele au loc în plus
+      const r = await backup.importArchive(req.body, req.store, { maxBytes: room + 64 * 1024 * 1024 });
       bus.emit('storage.changed', { userId: req.user.id, app: 'documents' });
       audit(req, 'import complet', `${r.documents} documente, backup din ${r.created_at}`);
       return r;

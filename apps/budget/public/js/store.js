@@ -74,8 +74,8 @@ watch(
 /** Concrete colors for the charts (SVG attributes need real values) */
 export const chartTheme = computed(() =>
   isDark.value
-    ? { grid: '#21323a', axis: '#8ea1a4', text: '#e3ebe9', muted: '#34474d', surface: '#131e22', spend: '#3987e5', income: '#199e70', prev: '#5c6f74' }
-    : { grid: '#e6ebea', axis: '#58696d', text: '#141f22', muted: '#d3dbda', surface: '#ffffff', spend: '#2a78d6', income: '#1baf7a', prev: '#a9b6b8' },
+    ? { grid: '#222632', axis: '#868d9c', text: '#f2f4f8', muted: '#2c313d', surface: '#13161d', spend: '#3987e5', income: '#199e70', prev: '#606776' }
+    : { grid: '#e5e8ef', axis: '#585f6e', text: '#141821', muted: '#d5d9e2', surface: '#ffffff', spend: '#2a78d6', income: '#1baf7a', prev: '#a9afbd' },
 );
 
 /* ───────────── Toasts ───────────── */
