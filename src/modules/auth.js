@@ -6,8 +6,9 @@ const activity = require('../core/activity');
 const session = require('../core/session');
 
 // A real hash to compare against when the username doesn't exist, so a wrong
-// username takes as long as a wrong password (no account discovery by timing).
-const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
+// username takes as long as a wrong password (no account discovery by timing). Fixed, of a random
+// password nobody knows, at the cost every real hash has (10): hashing one at every start cost ~80 ms.
+const DUMMY_HASH = '$2a$10$Jnv5lT7RJLJJvQ0AAmxv6eime6Gfw01631tRjeKrt8YnrAByljOI.';
 
 // Brute-force protection: per IP and per username, 10 failures in 15 minutes
 // lock that key for the rest of the window.
@@ -75,7 +76,7 @@ module.exports = async function (fastify) {
     // older accounts may still have a password shorter than today's minimum: nudge them to change it
     const weak = WEAK.has(password.toLowerCase()) || password.toLowerCase() === user.username.toLowerCase() || password.length < PASSWORD_MIN;
     const token = signToken(user);
-    // the same sign-in for the other apps (documents, budget, tasks, ironveil), which read a cookie
+    // the same sign-in for the other apps (documents, budget, tasks), which read a cookie
     session.addCookie(reply, session.cookieFor(request, token));
     return { token, role: user.role, id: user.id, username: user.username, weak_password: weak };
   });

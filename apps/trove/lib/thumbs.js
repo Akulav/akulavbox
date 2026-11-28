@@ -7,9 +7,15 @@ const config = require('../../../src/core/config');
 
 // sharp is optional. Without it the browser makes thumbnails once and uploads
 // them (PUT /api/files/:id/thumb), so grids are still fast after the first visit.
-let sharp = null;
-try { sharp = require('sharp'); sharp.cache(false); }
-catch (e) { console.warn('[thumbs] "sharp" is not installed. Run `npm install` for server-made photo thumbnails (the browser will make them meanwhile).'); }
+// Loaded on first use, not at start: sharp and libvips take ~15 MB a server never needs until a photo
+// needs a thumbnail.
+let sharpLib;
+function loadSharp() {
+  if (sharpLib !== undefined) return sharpLib;
+  try { sharpLib = require('sharp'); sharpLib.cache(false); }
+  catch (e) { sharpLib = null; console.warn('[thumbs] "sharp" is not installed. Run `npm install` for server-made photo thumbnails (the browser will make them meanwhile).'); }
+  return sharpLib;
+}
 
 const WIDTHS = [240, 480, 960];
 const MAX_SOURCE = 200 * 1024 * 1024;
@@ -76,7 +82,9 @@ async function cached(file, width, key) {
  */
 async function get(file, filePath, width, key) {
   const hit = await cached(file, width, key);
-  if (hit || !sharp || file.size_bytes > MAX_SOURCE) return hit;
+  if (hit || file.size_bytes > MAX_SOURCE) return hit;
+  const sharp = loadSharp();
+  if (!sharp) return hit;
 
   const k = file.id;
   if (!inflight.has(k)) {
@@ -111,7 +119,7 @@ async function store(file, width, buf, key, dims) {
 
 /** Make thumbnails right after upload so the first look at a new photo is instant */
 function warm(file, filePath, key) {
-  if (!sharp) return;
+  if (!loadSharp()) return;
   setTimeout(() => { get(file, filePath, 480, key).catch(() => {}); }, 50);
 }
 
@@ -122,4 +130,4 @@ function purgeUser(ownerId) {
   try { fs.rmSync(path.join(cacheRoot, seg(ownerId)), { recursive: true, force: true }); } catch (e) { /* none */ }
 }
 
-module.exports = { get, cached, store, warm, saveDims, purge, purgeUser, pickWidth, available: () => !!sharp, WIDTHS };
+module.exports = { get, cached, store, warm, saveDims, purge, purgeUser, pickWidth, available: () => !!loadSharp(), WIDTHS };

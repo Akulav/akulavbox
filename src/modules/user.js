@@ -1,6 +1,6 @@
 const db = require('../core/db');
 const bcrypt = require('../core/hash');
-const { verifyUser, signToken, setPassword, revokeSessions, PASSWORD_MIN } = require('../core/auth');
+const { verifyUser, signToken, setPassword, revokeSessions, PASSWORD_MIN, usernameProblem, renameUser } = require('../core/auth');
 const activity = require('../core/activity');
 const session = require('../core/session');
 const apps = require('../core/apps');
@@ -50,6 +50,25 @@ module.exports = async function (fastify) {
     const token = signToken(tokenUser.get(request.user.id));
     session.addCookie(reply, session.cookieFor(request, token)); // the other apps stay signed in here
     return { success: true, token };
+  });
+
+  // A new username, confirmed with the password. Sessions stay signed in (tokens are tied to the id);
+  // this one gets a fresh token, so the name it carries is the new one.
+  fastify.patch('/api/user/username', { preHandler: verifyUser }, async (request, reply) => {
+    const username = String(request.body?.username || '').trim();
+    const problem = usernameProblem(username, request.user.id);
+    if (problem) return reply.code(400).send({ error: problem });
+    const user = db.prepare('SELECT username, password_hash FROM users WHERE id = ?').get(request.user.id);
+    if (!user || !(await bcrypt.compare(String(request.body?.password || ''), user.password_hash))) {
+      return reply.code(400).send({ error: 'The password is incorrect.' });
+    }
+    if (user.username !== username) {
+      renameUser(request.user.id, username);
+      activity.log(request, 'account.username_changed', { detail: `Was ${user.username}` });
+    }
+    const token = signToken(tokenUser.get(request.user.id));
+    session.addCookie(reply, session.cookieFor(request, token));
+    return { success: true, username, token };
   });
 
   // Sign out every other browser and device (a lost phone, a shared computer); this one gets a fresh token

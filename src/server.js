@@ -19,7 +19,7 @@ const fastify = require('fastify')({
     serializers: { req: (req) => ({ method: req.method, url: redact(req.url), remoteAddress: req.ip }) },
   },
   trustProxy: process.env.TRUST_PROXY === '1',
-  // big uploads (files, webtoons, backups) on slow connections need time
+  // big uploads (files, backups) on slow connections need time
   requestTimeout: 0,
 });
 fastify.server.requestTimeout = 0;
@@ -110,7 +110,7 @@ fastify.register(require('./modules/console'));
 fastify.register(require('./modules/connector'));
 fastify.register(require('./modules/user'));
 
-// The apps: Trove (/box/ and /api/…), e-Management (/docs), Florin (/budget), Tick (/tasks), Ironveil (/ironveil), Wickwright (/wickwright)
+// The apps: Trove (/box/ and /api/…), e-Management (/docs), Florin (/budget) and Tick (/tasks)
 require('../apps').load(fastify);
 
 // Errors nobody caught: client mistakes (bad JSON, too large, wrong type) keep their

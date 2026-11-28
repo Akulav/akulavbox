@@ -118,7 +118,6 @@
       --ok: 96 199 152;
       --info: 110 168 230;
       --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
-      --blob: .16;
       color-scheme: dark;
     }
     :root[data-theme="light"] {
@@ -138,7 +137,6 @@
       --ok: 26 135 90;
       --info: 40 110 190;
       --shadow: 0 1px 2px rgb(16 32 30 / 0.06), 0 12px 32px -16px rgb(16 32 30 / 0.25);
-      --blob: .22;
       color-scheme: light;
     }
 
@@ -296,7 +294,7 @@
 
     .meter { height: 6px; border-radius: 99px; background: rgb(var(--elevated)); overflow: hidden; }
     .meter > span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, rgb(var(--accent)), rgb(var(--accent-hi))); transition: width .6s cubic-bezier(.2,.8,.2,1); position: relative; overflow: hidden; }
-    .meter > span::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent); transform: translateX(-100%); animation: sweep 3.2s ease-in-out infinite; }
+    .meter:not(.still) > span::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent); transform: translateX(-100%); animation: sweep 3.2s ease-in-out infinite; }
     .meter.warn > span { background: rgb(var(--danger)); }
     .meter.ok > span { background: linear-gradient(90deg, rgb(var(--ok)), rgb(var(--teal))); }
     .meter.info > span { background: linear-gradient(90deg, rgb(var(--info)), rgb(var(--teal))); }
@@ -359,9 +357,10 @@
     /* brand */
     .brand-text { background: linear-gradient(100deg, rgb(var(--fg)) 30%, rgb(var(--accent-hi)) 75%, rgb(var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .brand-mark { filter: drop-shadow(0 6px 14px rgb(var(--accent) / .35)); }
-    .brand-mark-animated .brand-lid { animation: lid 3.6s ease-in-out infinite; }
+    .brand-mark-animated:hover .brand-lid, a:hover .brand-mark-animated .brand-lid { animation: lid 1.8s ease-in-out 2; }
     @keyframes lid { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.8px); } }
-    .heart { color: rgb(var(--danger)); display: inline-block; animation: beat 1.8s ease-in-out infinite; }
+    .heart { color: rgb(var(--danger)); display: inline-block; }
+    :hover > .heart { animation: beat 1.8s ease-in-out 2; }
     @keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(.95); } 45% { transform: scale(1.12); } }
     .glow-dot { box-shadow: 0 0 0 0 rgb(var(--ok) / .7); animation: ping-soft 2.4s ease-out infinite; }
     @keyframes ping-soft { 70%, 100% { box-shadow: 0 0 0 6px rgb(var(--ok) / 0); } }
@@ -370,21 +369,9 @@
     @keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
 
     /* ---------- Ambient background (slow, soft, off with the Motion setting) ---------- */
-    .app-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-    .app-bg .blob { position: absolute; border-radius: 50%; opacity: var(--blob); will-change: transform; }
-    .app-bg .b1 { width: 70vmax; height: 70vmax; top: -32vmax; left: -22vmax; background: radial-gradient(circle at center, rgb(var(--accent)) 0%, rgb(var(--accent) / 0) 62%); animation: drift1 46s ease-in-out infinite alternate; }
-    .app-bg .b2 { width: 64vmax; height: 64vmax; bottom: -34vmax; right: -24vmax; background: radial-gradient(circle at center, rgb(var(--teal)) 0%, rgb(var(--teal) / 0) 62%); animation: drift2 58s ease-in-out infinite alternate; }
-    .app-bg .b3 { width: 48vmax; height: 48vmax; top: 28%; left: 46%; background: radial-gradient(circle at center, rgb(var(--info)) 0%, rgb(var(--info) / 0) 62%); opacity: calc(var(--blob) * .7); animation: drift3 72s ease-in-out infinite alternate; }
-    .app-bg::after { content: ''; position: absolute; inset: 0; background-image: radial-gradient(rgb(var(--fg) / .05) 1px, transparent 1px); background-size: 28px 28px;
-      -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 0%, transparent 80%); mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 0%, transparent 80%); }
-    @keyframes drift1 { to { transform: translate(22vmax, 14vmax) scale(1.18); } }
-    @keyframes drift2 { to { transform: translate(-18vmax, -16vmax) scale(1.12); } }
-    @keyframes drift3 { to { transform: translate(-26vmax, 10vmax) scale(.85); } }
-    :root[data-motion="off"] .app-bg .blob, :root[data-motion="off"] .meter > span::after, :root[data-motion="off"] .brand-lid,
+    :root[data-motion="off"] .meter > span::after, :root[data-motion="off"] .brand-lid,
     :root[data-motion="off"] .heart, :root[data-motion="off"] .glow-dot { animation: none !important; }
     :root[data-motion="off"] .stagger > *, :root[data-motion="off"] .rise { animation: none !important; }
-    /* phones: the background stays still (three screen-sized layers moving all the time cost battery and smooth scrolling) */
-    @media (max-width: 767px) { .app-bg .blob { animation: none; will-change: auto; } }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; }
@@ -457,7 +444,6 @@
   </style>
 </head>
 <body>
-  <div class="app-bg" aria-hidden="true"><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
   <div id="app" v-cloak></div>
   <noscript><p style="padding:2rem;font-family:sans-serif">AkulavBox needs JavaScript turned on.</p></noscript>
   <script type="module" src="/app.js"></script>

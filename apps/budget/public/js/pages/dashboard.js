@@ -156,8 +156,8 @@ export default {
           <h1 class="font-display text-2xl font-extrabold tracking-tight sm:text-[28px]">{{ firstName }} 👋</h1>
         </div>
         <div class="flex items-center gap-2">
+          <!-- adding is the sidebar's (and the top bar's on smaller screens): one button for it on screen -->
           <MonthPicker v-model="month" />
-          <Btn icon="plus" @click="add" class="!hidden sm:!inline-flex">Add</Btn>
         </div>
       </div>
 

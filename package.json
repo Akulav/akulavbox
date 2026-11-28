@@ -1,7 +1,7 @@
 {
   "name": "akulavbox",
-  "version": "6.4.0",
-  "description": "A self-hosted personal cloud: one account and one storage space for Trove (encrypted files and media), e-Management, Florin, Tick and the games Ironveil and Wickwright, with an AI connector (MCP).",
+  "version": "7.0.0",
+  "description": "A self-hosted personal cloud: one account and one storage space for Trove (encrypted files and media), e-Management, Florin and Tick, with an AI connector (MCP).",
   "author": "Akulav",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
@@ -19,7 +19,7 @@
     "check": "node scripts/check.js",
     "lint": "node scripts/lint.js",
     "commit": "node scripts/commit.js",
-    "ironveil": "node scripts/ironveil.js"
+    "bench": "node scripts/bench.js"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.1",

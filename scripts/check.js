@@ -476,7 +476,16 @@ async function main() {
       token = others.data.token;
       ok((await api('/api/user/profile')).status === 200, 'this session keeps working');
       pw.data.token = others.data.token;
+      // a new username: confirmed with the password, unique, and sessions stay signed in
+      ok((await api('/api/user/username', { method: 'PATCH', body: { username: 'checker2', password: 'wrong' } })).status === 400, 'renaming needs the password');
+      ok((await api('/api/user/username', { method: 'PATCH', body: { username: 'ADMIN', password: 'secret456' } })).status === 400, 'a username taken by another account (any case) is refused');
+      ok((await api('/api/user/username', { method: 'PATCH', body: { username: 'bad/name', password: 'secret456' } })).status === 400, 'usernames with odd characters are refused');
+      const ren = await api('/api/user/username', { method: 'PATCH', body: { username: 'checker2', password: 'secret456' } });
+      ok(ren.status === 200 && ren.data.token && (await api('/api/user/profile')).data.username === 'checker2', 'change my username; this session keeps working');
+      ok((await api('/api/login', { method: 'POST', body: { username: 'checker2', password: 'secret456' }, auth: false })).status === 200 && (await api('/api/login', { method: 'POST', body: { username: 'checker', password: 'secret456' }, auth: false })).status === 401, 'sign in with the new name, not the old one');
       token = adminToken;
+      ok((await api(`/api/admin/users/${u.data.id}/username`, { method: 'PATCH', body: { username: 'admin' } })).status === 400, 'an admin can’t rename an account to a taken name');
+      ok((await api(`/api/admin/users/${u.data.id}/username`, { method: 'PATCH', body: { username: 'checker' } })).status === 200 && (await api('/api/admin/users/nobody/username', { method: 'PATCH', body: { username: 'x' } })).status === 404, 'an admin renames an account');
       ok((await api(`/api/admin/users/${u.data.id}/role`, { method: 'PATCH', body: { role: 'user' } })).status === 200, 'change a role');
       ok((await api('/api/admin/users/admin-uuid-0000/role', { method: 'PATCH', body: { role: 'user' } })).status === 400, 'can’t demote yourself');
       ok((await api(`/api/admin/users/${u.data.id}`, { method: 'DELETE' })).status === 200, 'delete a user');

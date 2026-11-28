@@ -44,7 +44,7 @@ export default {
       <div class="shrink-0 h-9 flex items-center gap-3 px-4 border-t border-line bg-surface text-xs text-muted">
         <span class="truncate flex-1">{{ chapter }}</span>
         <span class="tabular-nums">{{ pct === null ? '' : Math.round(pct * 100) + '%' }}</span>
-        <div class="meter w-24 sm:w-40" style="height:4px"><span :style="{ width: ((pct || 0) * 100) + '%' }"></span></div>
+        <div class="meter still w-24 sm:w-40" style="height:4px"><span :style="{ width: ((pct || 0) * 100) + '%' }"></span></div>
       </div>
     </div>`,
   setup(props, { emit, expose }) {

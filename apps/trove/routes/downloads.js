@@ -85,16 +85,19 @@ module.exports = async function (fastify) {
   // Admin: reinstall the tools, or update yt-dlp now. Runs in the background; poll /status.
   fastify.post('/api/downloads/tools', { preHandler: verifyAdmin }, async (request) => {
     const action = request.body?.action === 'update' ? 'update' : 'install';
-    const done = () => { dl.detect(true); dl.pump(); };
+    const done = () => dl.detectAsync().then(() => dl.pump());
     (action === 'update' ? tools.update() : tools.ensure({ force: true })).then(done, done);
     return { success: true, started: action };
   });
 
+  // The tools are looked at in the background, so the server answers from the first moment (their
+  // status says "not available" until then) and queued downloads begin once they're known.
   fastify.addHook('onReady', async () => {
-    dl.detect();
-    dl.resume();
-    // fetch yt-dlp and ffmpeg in the background on first start; queued downloads begin once they're in
-    if (!dl.status().available || !dl.status().ffmpeg) tools.ensure().then(() => { dl.detect(true); dl.pump(); });
-    tools.start();
+    dl.detectAsync().then(() => {
+      dl.resume();
+      // fetch yt-dlp and ffmpeg in the background on first start; queued downloads begin once they're in
+      if (!dl.status().available || !dl.status().ffmpeg) tools.ensure().then(() => dl.detectAsync()).then(() => dl.pump());
+      tools.start();
+    }).catch((e) => console.warn(`[downloads] ${e.message}`));
   });
 };

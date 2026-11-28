@@ -13,17 +13,13 @@ const APPS = [
   { id: 'documents', name: 'e-Management', path: '/docs/', short: 'Personal and work documents', tagline: 'Personal and work documents with categories, tags and attachments.', color: '#3b82f6', quota: true },
   { id: 'budget', name: 'Florin', path: '/budget/', short: 'Expenses, budgets and charts', tagline: 'Expenses and income in any currency, with budgets and charts.', color: '#1baf7a', quota: false },
   { id: 'tasks', name: 'Tick', path: '/tasks/', short: 'Simple to-dos on a board', tagline: 'Simple to-dos with lists, due dates and a board.', color: '#8b5cf6', quota: false },
-  // a game (github.com/Akulav/strategy-game, built to WebAssembly): its saves are files of the account
-  { id: 'ironveil', name: 'Ironveil', path: '/ironveil/', short: 'Automation and tower-defense game', tagline: 'Mine, build supply lines and factories, and hold off the swarm. Your progress is saved to your account.', color: '#f0732e', quota: true },
-  // a deckbuilding roguelike, played in the page: its two saves (the descent, the progress) are files of the account
-  { id: 'wickwright', name: 'Wickwright', path: '/wickwright/', short: 'Deckbuilding roguelike', tagline: 'Descend the Undercroft with a deck of flame and relight the Wick. Your descents are saved to your account.', color: '#f06283', quota: true },
 ];
 
 /** The apps with a data folder of their own, DATA_DIR/<id> (every one but Trove) */
 const APP_IDS = APPS.filter((a) => !a.core).map((a) => a.id);
 
-// Apps that were removed (Koma Shelf, "manga", in 6.0). Their ids are never reused; backups made
+// Apps that were removed (Koma Shelf, "manga", in 6.0; the games Ironveil and Wickwright in 7.0). Their ids are never reused; backups made
 // while they existed still restore, leaving their part out, and their data folder stays untouched.
-const RETIRED_APP_IDS = ['manga'];
+const RETIRED_APP_IDS = ['manga', 'ironveil', 'wickwright'];
 
 module.exports = { APPS, APP_IDS, RETIRED_APP_IDS };

@@ -32,11 +32,12 @@ test('backups: app entries stay inside their folder', () => {
   const ok = (n) => { const m = fmt.APP_ENTRY.exec(n); return !!m && !m[2].split('/').some((s) => s === '.' || s === '..'); };
   assert.equal(ok('apps/documents/u1/personal/ansc.db'), true);
   for (const bad of ['apps/documents/../akulavbox.db', 'apps/documents/./x', 'apps/other/x', 'apps/documents/', 'apps/documents/a\\b', 'users/x/y.enc']) assert.equal(ok(bad), false, bad);
-  assert.equal(ok('apps/ironveil/u1/run.json'), true);
-  assert.deepEqual(fmt.APP_IDS, ['documents', 'budget', 'tasks', 'ironveil', 'wickwright']);
+  assert.equal(ok('apps/tasks/tasks.db'), true);
+  assert.deepEqual(fmt.APP_IDS, ['documents', 'budget', 'tasks']);
 });
 
-test('backups: a removed app (Koma Shelf) is read past, never restored', () => {
+test('backups: a removed app (Koma Shelf, the games) is read past, never restored', () => {
+  for (const n of ['apps/ironveil/u1/run.json', 'apps/wickwright/u1/meta.json']) { assert.equal(fmt.APP_ENTRY.test(n), false); assert.equal(fmt.RETIRED_ENTRY.test(n), true); }
   assert.equal(fmt.APP_ENTRY.test('apps/manga/works/abc/cover.webp'), false);
   assert.equal(fmt.RETIRED_ENTRY.test('apps/manga/works/abc/cover.webp'), true);
   assert.equal(fmt.RETIRED_ENTRY.test('apps/documents/u1/a.db'), false);

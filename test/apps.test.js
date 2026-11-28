@@ -35,11 +35,11 @@ test('quotas must be positive, and apps without files have none', () => {
 
 test('defaults can change, per app', () => {
   user('a4');
-  apps.setDefaults({ budget: { enabled: false }, ironveil: { quota_bytes: 2048 } });
+  apps.setDefaults({ budget: { enabled: false }, documents: { quota_bytes: 2048 } });
   assert.equal(apps.access('a4', 'budget').enabled, false);
-  assert.equal(apps.access('a4', 'ironveil').quota_bytes, 2048);
-  assert.throws(() => apps.setDefaults({ ironveil: { quota_bytes: 0 } }));
-  apps.setDefaults({ budget: { enabled: true }, ironveil: { quota_bytes: null } });
+  assert.equal(apps.access('a4', 'documents').quota_bytes, 2048);
+  assert.throws(() => apps.setDefaults({ documents: { quota_bytes: 0 } }));
+  apps.setDefaults({ budget: { enabled: true }, documents: { quota_bytes: null } });
 });
 
 test('hooks: usage, room left, the launcher list, delete-user', () => {
@@ -60,17 +60,19 @@ test('hooks: usage, room left, the launcher list, delete-user', () => {
 
 test('an app that failed keeps its data hooks but is not offered', () => {
   user('a6');
-  apps.failed('ironveil', 'no game build', { usage: () => 7, deleteUser: () => {} });
-  assert.equal(apps.status('ironveil'), 'failed');
-  assert.equal(apps.usage('a6', 'ironveil'), 7);
-  const game = apps.forUser({ id: 'a6' }).find((a) => a.id === 'ironveil');
-  assert.equal(game.available, false);
-  assert.equal(game.problem, 'no game build');
+  apps.failed('tasks', 'no database', { usage: () => 7, deleteUser: () => {} });
+  assert.equal(apps.status('tasks'), 'failed');
+  assert.equal(apps.usage('a6', 'tasks'), 7);
+  const broken = apps.forUser({ id: 'a6' }).find((a) => a.id === 'tasks');
+  assert.equal(broken.available, false);
+  assert.equal(broken.problem, 'no database');
 });
 
-test('a removed app (Koma Shelf) is unknown: no access, no defaults', () => {
+test('a removed app (Koma Shelf, the games) is unknown: no access, no defaults', () => {
   user('a7');
-  assert.equal(apps.access('a7', 'manga').enabled, false);
-  assert.equal('manga' in apps.defaults(), false);
-  assert.throws(() => apps.setAccess('a7', 'manga', { enabled: true }), /Unknown app/);
+  for (const id of ['manga', 'ironveil', 'wickwright']) {
+    assert.equal(apps.access('a7', id).enabled, false);
+    assert.equal(id in apps.defaults(), false);
+    assert.throws(() => apps.setAccess('a7', id, { enabled: true }), /Unknown app/);
+  }
 });

@@ -19,7 +19,7 @@ let server = null;
 const bind = (fastify) => { server = fastify; };
 
 /** Which header each app's CSRF check wants (the Vue apps); the others check the origin */
-const CSRF = { budget: 'florin', tasks: 'tasks', ironveil: 'ironveil', wickwright: 'wickwright' };
+const CSRF = { budget: 'florin', tasks: 'tasks' };
 const HOST = 'connector.akulavbox.internal';
 
 /**

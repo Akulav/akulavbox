@@ -1,4 +1,5 @@
-// The frame around every page: the sidebar (a drawer on phones), the theme switch and the account.
+// The frame around every page: the sidebar (a drawer on phones) and the account menu, with the theme
+// button every app has in the same place (Settings has the full choice).
 import { watchEffect } from 'vue';
 import { store, openTransaction } from './store.js';
 import { RouterLink, route } from './router.js';
@@ -18,16 +19,10 @@ watchEffect(() => {
   document.title = p ? `${p.label} · Florin` : 'Florin';
 });
 
-const THEMES = [
-  { v: 'light', icon: 'sun', label: 'Light' },
-  { v: 'system', icon: 'monitor', label: 'System' },
-  { v: 'dark', icon: 'moon', label: 'Dark' },
-];
-
 const Sidebar = {
   components: { RouterLink, Logo },
   emits: ['navigate'],
-  data: () => ({ store, THEMES }),
+  data: () => ({ store }),
   computed: {
     nav() {
       return store.user?.role === 'admin' ? [...NAV, { to: '/admin', label: 'Admin', icon: 'shield-check' }] : NAV;
@@ -51,15 +46,7 @@ const Sidebar = {
           {{ n.label }}
         </RouterLink>
       </nav>
-      <div class="mt-auto flex flex-col gap-3">
-        <div class="flex rounded-xl border border-line bg-surface-2 p-0.5">
-          <button v-for="t in THEMES" :key="t.v" type="button" @click="store.themePref = t.v" :aria-label="t.label + ' theme'" :title="t.label + ' theme'"
-            :class="['flex h-7 flex-1 items-center justify-center rounded-[10px] transition', store.themePref === t.v ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink']">
-            <Icon :name="t.icon" :size="14" />
-          </button>
-        </div>
-        <div class="border-t border-line pt-3 px-2 text-[11px] text-ink-3">Florin v{{ store.config.version }}</div>
-      </div>
+      <div class="mt-auto border-t border-line pt-3 px-2 text-[11px] text-ink-3">Florin v{{ store.config.version }}</div>
     </div>`,
 };
 
@@ -95,7 +82,7 @@ export const Layout = {
         <Logo :size="28" class="lg:hidden" />
         <button type="button" @click="openTransaction" class="ml-auto rounded-lg p-2 text-brand lg:hidden" aria-label="Add transaction"><Icon name="plus" :size="22" /></button>
         <span class="hidden flex-1 lg:block"></span>
-        <akb-account no-theme accent="#1baf7a" :username="store.user?.username" :role="store.user?.role"></akb-account>
+        <akb-account accent="#1baf7a" :username="store.user?.username" :role="store.user?.role"></akb-account>
       </header>
 
       <div v-if="mobileOpen" class="fixed inset-0 z-40 lg:hidden">

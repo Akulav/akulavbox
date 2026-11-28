@@ -87,8 +87,8 @@ createApp({
             <!-- account menu -->
             <div class="relative ml-1.5">
               <button class="avatar-ring" :class="{ warn: usedPct >= 90, on: route.tab === 'profile' }" :style="{ '--p': usedPct }" @click="userMenu = !userMenu"
-                      :aria-expanded="userMenu" aria-haspopup="menu" :title="session.username + ' · ' + usedPct + '% of storage used'">
-                <Avatar :name="session.username" :src="account.profile_image" :size="30" />
+                      :aria-expanded="userMenu" aria-haspopup="menu" :title="(account.username || session.username) + ' · ' + usedPct + '% of storage used'">
+                <Avatar :name="(account.username || session.username)" :src="account.profile_image" :size="30" />
                 <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-surface" :class="online ? 'bg-ok' : 'bg-danger'"></span>
               </button>
               <div v-if="userMenu" class="fixed inset-0 z-[229]" @click="userMenu = false"></div>
@@ -101,15 +101,15 @@ createApp({
                     </a>
                   </nav>
                   <div class="p-4 flex items-center gap-3 border-b border-line">
-                    <Avatar :name="session.username" :src="account.profile_image" :size="40" />
+                    <Avatar :name="(account.username || session.username)" :src="account.profile_image" :size="40" />
                     <div class="min-w-0">
-                      <p class="font-semibold truncate">{{ session.username }}</p>
+                      <p class="font-semibold truncate">{{ (account.username || session.username) }}</p>
                       <p class="text-xs text-muted"><span class="capitalize">{{ session.role }}</span> · {{ online ? 'online' : 'offline' }}</p>
                     </div>
                   </div>
                   <a v-if="account.loaded" href="#/profile" class="block px-4 py-3 border-b border-line hover:bg-elevated/60">
                     <div class="flex justify-between text-[12.5px] mb-1.5"><span class="text-muted flex items-center gap-1.5"><Icon name="hard-drive" :size="13" />Storage</span><span class="tabular-nums">{{ usedPct }}%</span></div>
-                    <div class="meter" :class="{ warn: usedPct >= 90 }"><span :style="{ width: usedPct + '%' }"></span></div>
+                    <div class="meter still" :class="{ warn: usedPct >= 90 }"><span :style="{ width: usedPct + '%' }"></span></div>
                     <p class="text-faint text-xs mt-1.5 tabular-nums">{{ formatBytes(account.used_bytes) }} of {{ formatBytes(account.quota_bytes) }}, shared by all your apps</p>
                   </a>
                   <div class="p-1">
@@ -268,7 +268,7 @@ createApp({
     const userMenu = ref(false);
     // the account's apps, for the switcher in the account menu (the shared cookie answers /api/session/me)
     const otherApps = ref([]);
-    const APP_ICONS = { box: 'layers', documents: 'file-text', budget: 'wallet', tasks: 'square-check', ironveil: 'swords', wickwright: 'flame' };
+    const APP_ICONS = { box: 'layers', documents: 'file-text', budget: 'wallet', tasks: 'square-check' };
     const loadApps = () => fetch('/api/session/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(m => { if (m?.apps) otherApps.value = m.apps; }).catch(() => {});
     loadApps(); // once, so the menu opens complete
     // close the account menu when the page changes

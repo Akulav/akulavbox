@@ -25,6 +25,20 @@ function signShort(user, seconds = 120) {
   );
 }
 
+/** What a username may be: 1–32 letters, numbers, spaces, dots, dashes or underscores */
+const USERNAME_RE = /^[\p{L}\p{N}._ -]{1,32}$/u;
+const takenBy = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE');
+/** Why `name` can't be a username (for the account `selfId`, which may keep its own), or null */
+function usernameProblem(name, selfId = null) {
+  if (!USERNAME_RE.test(name)) return 'Usernames are 1–32 letters, numbers, spaces, dots, dashes or underscores.';
+  const other = takenBy.get(name);
+  if (other && other.id !== selfId) return 'That username is already taken.';
+  return null;
+}
+const setName = db.prepare('UPDATE users SET username = ? WHERE id = ?');
+/** Rename an account. Sessions stay valid: the name in a token is only a label, the id is what counts. */
+const renameUser = (userId, name) => setName.run(name, userId).changes > 0;
+
 /** Shortest password accepted when one is set or changed (existing ones keep working) */
 const PASSWORD_MIN = 8;
 
@@ -95,4 +109,4 @@ const revokeSessions = (userId) => bumpVersion.run(userId).changes > 0;
 /** Store a new password hash; every existing session of that user stops working */
 const setPassword = (userId, hash) => db.tx(() => setHash.run(hash, userId).changes > 0 && revokeSessions(userId));
 
-module.exports = { verifyUser, verifyAdmin, readToken, signToken, signShort, authenticate, fromForm, revokeSessions, setPassword, PASSWORD_MIN };
+module.exports = { verifyUser, verifyAdmin, readToken, signToken, signShort, authenticate, fromForm, revokeSessions, setPassword, PASSWORD_MIN, USERNAME_RE, usernameProblem, renameUser };

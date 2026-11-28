@@ -9,8 +9,8 @@ const bus = require('./bus');
 // settings key apps.defaults).
 //
 // Storage is ONE space per account, shared by every app that keeps files, like a
-// Google account's: users.quota_bytes is the limit, and what Trove, e-Management
-// and Ironveil hold all counts towards it (space(), room()). An app may also get
+// Google account's: users.quota_bytes is the limit, and what Trove and e-Management
+// hold all counts towards it (space(), room()). An app may also get
 // a limit of its own inside that space (user_apps.quota_bytes, or the default):
 // none unless the admin sets one.
 //
@@ -159,7 +159,7 @@ function changed(userId, appId) {
 
 /**
  * The account's storage space, shared by every app:
- * { quota_bytes, used_bytes, free_bytes, by_app: { box, documents, ironveil } }.
+ * { quota_bytes, used_bytes, free_bytes, by_app: { box, documents } }.
  * `fresh`: an app id whose usage is read now rather than from the cache (the one asking).
  */
 function space(userId, { fresh } = {}) {

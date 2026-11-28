@@ -5,7 +5,7 @@ const auth = require('./auth');
 // ---------------------------------------------------------------------------
 // One sign-in for every app. AkulavBox's own API keeps using the JWT in the
 // Authorization header (stored by the page). The other apps (documents, budget,
-// tasks, ironveil) are plain page navigations and forms, so the same JWT also travels in
+// tasks) are plain page navigations and forms, so the same JWT also travels in
 // an HttpOnly cookie. It is checked exactly like the header (signature, account
 // still exists, token_version), so "sign out everywhere", a password change or
 // deleting the account ends it in every app at once.

@@ -19,7 +19,7 @@ function statsHtml(d) {
   const tiles = [
     [icon('users'), 'Accounts', d.users.length, `${d.users.filter((u) => u.role === 'admin').length} admin`],
     [icon('hdd'), 'Free disk', disk ? formatBytes(disk.free) : '—', disk ? `of ${formatBytes(disk.total)}` : d.storage_dir],
-    ...['box', 'documents', 'ironveil', 'wickwright'].filter((id) => by[id]).map((id) => {
+    ...['box', 'documents'].filter((id) => by[id]).map((id) => {
       const a = by[id];
       const t = a.totals;
       return [`<span class="dot" style="width:8px;height:8px;border-radius:50%;background:${a.color}"></span>`, a.name,
@@ -72,6 +72,7 @@ function usersHtml(d) {
       </div></div>
       <div class="user-apps">${spaceCell(u, d.apps)}${d.apps.map((a) => appCell(u, a)).join('')}</div>
       <div class="row-actions">
+        <button class="icon-btn" data-act="rename" data-id="${esc(u.id)}" title="Rename" aria-label="Rename ${esc(u.username)}">${icon('pencil')}</button>
         <button class="icon-btn" data-act="password" data-id="${esc(u.id)}" title="Set a new password" aria-label="Set a new password for ${esc(u.username)}">${icon('key')}</button>
         <button class="icon-btn" data-act="role" data-id="${esc(u.id)}" ${self ? 'disabled' : ''} title="${u.role === 'admin' ? 'Remove admin rights' : 'Make admin'}" aria-label="${u.role === 'admin' ? 'Remove admin rights from' : 'Make admin:'} ${esc(u.username)}" style="${u.role === 'admin' ? 'color:rgb(var(--accent))' : ''}">${icon('shield')}</button>
         <button class="icon-btn" data-act="signout" data-id="${esc(u.id)}" title="Sign out on every device" aria-label="Sign ${esc(u.username)} out on every device">${icon('logout')}</button>
@@ -153,6 +154,12 @@ async function onAction(e) {
       fields: [{ name: 'gb', label: 'Limit (GB)', type: 'number', min: 0.1, step: 0.1, value: x.custom_quota ? gb(x.quota_bytes) : '', placeholder: def ? String(gb(def)) : 'none' }], confirm: 'Save',
       check: (x2) => (x2.gb === '' || Number(x2.gb) > 0 ? null : 'Enter a size larger than 0, or leave it empty.') });
     if (v) act(() => api(`/api/admin/users/${encodeURIComponent(u.id)}/apps/${a.id}`, { method: 'PATCH', body: { quota_bytes: v.gb === '' ? null : Math.round(Number(v.gb) * GB) } }), 'Limit saved');
+    return;
+  }
+  if (kind === 'rename') {
+    const v = await dialog({ title: `Rename ${u.username}`, message: 'The name they sign in with, in every app. They stay signed in.', fields: [{ name: 'name', label: 'New username', value: u.username, hint: 'Letters, numbers, spaces, dots, dashes or underscores, up to 32.' }], confirm: 'Rename',
+      check: (x) => (x.name.trim() && x.name.trim().length <= 32 ? null : 'Enter a username of up to 32 characters.') });
+    if (v && v.name.trim() !== u.username) act(() => api(`/api/admin/users/${encodeURIComponent(u.id)}/username`, { method: 'PATCH', body: { username: v.name.trim() } }), `${u.username} is now ${v.name.trim()}`);
     return;
   }
   if (kind === 'password') {

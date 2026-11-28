@@ -2,6 +2,28 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 7.0.0 (2026-11-28)
+
+### Removed
+- **The games Ironveil and Wickwright are gone.** AkulavBox is now Trove, e-Management, Florin and Tick. Their addresses (`/ironveil/`, `/wickwright/`) answer 404, their AI connector tools and scopes are dropped, and their saves no longer count in your storage. Their data folders (`ironveil/`, `wickwright/` in the data folder) are left untouched; delete them by hand if you don't need the saves. Older backups still restore, with the games' part skipped.
+
+### Added
+- **Change your username.** Profile → Username, confirmed with your password; it applies to every app and nobody is signed out. Admins can rename accounts in the Admin console (the pencil button).
+- `npm run bench`: measures what the server spends (start time, CPU, memory, file I/O) loading every app, cold and after a restart; `--root` compares with another checkout.
+
+### Changed
+- **Much lighter and faster server.** Measured with `npm run bench` against 6.4.0 (medians of 5 runs, every app's page and assets loaded 25 times plus the usual API calls), after a restart: CPU −50%, memory −29% (115 MB instead of 162 MB), file-system calls −88%, bytes read from disk −74%, start-up 45% faster. On a brand-new data folder: CPU −28%, memory −30%, file-system calls −88%, bytes read −76%.
+  - Serving a page's scripts and styles no longer touches the disk: which files exist is known in memory, and the page folders are watched for changes instead of being re-listed every few seconds. The revision comes from file sizes and dates, so working it out at start no longer reads 15 MB of files.
+  - Only the gzipped copy of each script and style is kept in memory.
+  - Tailwind's stylesheets are compiled in a short-lived worker (its memory goes back to the system) and kept in the data folder's new `cache/`, so a restart compiles nothing.
+  - `sharp` (thumbnails) and `archiver` (zips) load the first time they are needed instead of at every start; the fallback password library no longer loads beside the native one; a sign-in safeguard no longer hashes a password at every start.
+  - yt-dlp and ffmpeg are checked in the background at start, all at once, instead of one after another while the server waits.
+  - The account menu (every app, every page load) no longer reads and hashes the whole profile picture.
+- **A calmer look.** Every app has the same still backdrop (Trove's own drifting blobs and its second dot grid are gone), with no animation or pointer-following glow running behind the page. The brand mark and the heart in "Made by" move when you point at them, and the storage meter no longer shimmers; progress bars and loading placeholders still move.
+- **The launcher** shows the four apps two by two, or in one row on a wide screen, instead of leaving one alone on a second row.
+- **Florin** has the theme button in the top bar like every other app (the sidebar switch is gone; Settings keeps the full choice), and one Add button instead of two on the dashboard.
+- The sign-in page no longer mentions webtoons.
+
 ## 6.4.0 (2026-11-22)
 
 ### Added

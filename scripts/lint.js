@@ -15,8 +15,8 @@ const root = path.join(__dirname, '..');
 const rel = (p) => path.relative(root, p).split(path.sep).join('/');
 const problems = [];
 
-// the apps' browser code is checked separately, as modules or classic scripts
-const NOT_BACKEND = /[\\/]apps[\\/](trove|budget|documents|tasks|ironveil|wickwright)[\\/]public([\\/]|$)/;
+// the apps' browser code is checked separately, as modules
+const NOT_BACKEND = /[\\/]apps[\\/](trove|budget|documents|tasks)[\\/]public([\\/]|$)/;
 function walk(dir, out = [], skip = null) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -41,12 +41,10 @@ const trovePage = path.join(root, 'apps', 'trove', 'public');
 const frontend = walk(trovePage);
 // browser modules of the launcher, the Admin console, e-Management, Florin and Tick
 // (hub/lib/ holds third-party builds, served as they are: not ours to check)
-const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/]lib([\\/]|$)/),...walk(path.join(root, 'apps', 'documents', 'public')), ...walk(path.join(root, 'apps', 'budget', 'public')), ...walk(path.join(root, 'apps', 'tasks', 'public')), ...walk(path.join(root, 'apps', 'wickwright', 'public'))];
-// classic scripts: Ironveil's page with the game's own web build (apps/ironveil/public/game)
-const classic = walk(path.join(root, 'apps', 'ironveil', 'public'));
+const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/]lib([\\/]|$)/),...walk(path.join(root, 'apps', 'documents', 'public')), ...walk(path.join(root, 'apps', 'budget', 'public')), ...walk(path.join(root, 'apps', 'tasks', 'public'))];
 for (const f of backend) check(f, false);
 for (const f of [...frontend, ...pages]) check(f, true);
-for (const f of classic) check(f, false);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 
 // 1b. SQL: no numbered placeholders (?1). Node 22's node:sqlite can't bind them
@@ -85,9 +83,6 @@ const florin = path.join(root, 'apps', 'budget', 'public');
 checkPreloads(florin, '/budget/', walk(florin));
 const tasks = path.join(root, 'apps', 'tasks', 'public');
 checkPreloads(tasks, '/tasks/', walk(tasks));
-// Wickwright: plain modules, no Vue and so no import map (its CSP allows no inline script at all)
-const wick = path.join(root, 'apps', 'wickwright', 'public');
-checkPreloads(wick, '/wickwright/', walk(wick), { importMap: false });
 
 // 3. one version everywhere
 const pkg = require(path.join(root, 'package.json'));
@@ -97,7 +92,7 @@ const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf-8');
 const top = /^## (\d+\.\d+\.\d+)/m.exec(changelog)?.[1];
 if (top !== pkg.version) problems.push(`The newest CHANGELOG.md entry is ${top || 'missing'}, but package.json is ${pkg.version}.`);
 
-const files = backend.length + frontend.length + pages.length + classic.length;
+const files = backend.length + frontend.length + pages.length;
 if (problems.length) {
   console.error(`✗ ${problems.length} problem${problems.length === 1 ? '' : 's'} (${files} files checked):\n`);
   for (const p of problems) console.error(`- ${p}\n`);

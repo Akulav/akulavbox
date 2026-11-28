@@ -1,4 +1,4 @@
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
@@ -63,23 +63,48 @@ function execText(bin, args, timeout = 15000) {
   } catch (e) { return ''; }
 }
 
+/** The same, off the event loop */
+function execTextAsync(bin, args, timeout = 15000) {
+  const [cmd, pre] = command(bin);
+  return new Promise((resolve) => {
+    execFile(cmd, [...pre, ...args], { encoding: 'utf-8', timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, out) => resolve(err ? '' : String(out).trim()));
+  });
+}
+
 let tools = null;
-function detect(force = false) {
-  if (tools && !force) return tools;
-  const { ytdlp, ffmpeg } = installer.paths();
-  const ytVersion = execText(ytdlp, ['--version']).split('\n')[0] || null;
+function describe(ytdlp, ffmpeg, ytOut, helpOut, ffOut, encOut) {
+  const ytVersion = ytOut.split('\n')[0] || null;
   // yt-dlp 2025.11+ can use Node as its JavaScript runtime; older builds don't know the option
-  const jsRuntime = !!ytVersion && execText(ytdlp, ['--help'], 30000).includes('--js-runtimes');
-  const ffVersion = execText(ffmpeg, ['-version']).split('\n')[0] || null;
-  let av1 = null;
-  if (ffVersion) {
-    const enc = execText(ffmpeg, ['-hide_banner', '-encoders']);
-    av1 = /libsvtav1/.test(enc) ? 'libsvtav1' : /libaom-av1/.test(enc) ? 'libaom-av1' : null;
-  }
+  const jsRuntime = !!ytVersion && helpOut.includes('--js-runtimes');
+  const ffVersion = ffOut.split('\n')[0] || null;
+  const av1 = !ffVersion ? null : /libsvtav1/.test(encOut) ? 'libsvtav1' : /libaom-av1/.test(encOut) ? 'libaom-av1' : null;
   // ffprobe sits next to ffmpeg (a .js stand-in answers for both)
   const ffprobe = /\.(c?js|mjs)$/i.test(ffmpeg) ? ffmpeg : /ffmpeg(\.exe)?$/i.test(ffmpeg) ? ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m, x) => `ffprobe${x || ''}`) : 'ffprobe';
-  tools = { ytdlp, ffmpeg, ffprobe, ytVersion, jsRuntime, ffVersion: ffVersion ? ffVersion.replace(/^ffmpeg version\s*/, '').split(' ')[0] : null, av1 };
+  return { ytdlp, ffmpeg, ffprobe, ytVersion, jsRuntime, ffVersion: ffVersion ? ffVersion.replace(/^ffmpeg version\s*/, '').split(' ')[0] : null, av1 };
+}
+/** yt-dlp and ffmpeg as they are now. Only a caller that can't wait runs them here, one after another. */
+function detect(force = false) {
+  if (tools && !force) return tools;
+  // the start is looking right now: "not there yet" rather than a second, blocking look
+  if (detecting && !force) { const p = installer.paths(); return describe(p.ytdlp, p.ffmpeg, '', '', '', ''); }
+  const { ytdlp, ffmpeg } = installer.paths();
+  const yt = execText(ytdlp, ['--version']);
+  const ff = execText(ffmpeg, ['-version']);
+  tools = describe(ytdlp, ffmpeg, yt, yt ? execText(ytdlp, ['--help'], 30000) : '', ff, ff ? execText(ffmpeg, ['-hide_banner', '-encoders']) : '');
   return tools;
+}
+/**
+ * detect() without holding up the server: the four runs at once, in the background. The start and
+ * the installer use it, so no request waits on yt-dlp (slow to start) or ffmpeg.
+ */
+let detecting = null;
+function detectAsync() {
+  if (detecting) return detecting;
+  const { ytdlp, ffmpeg } = installer.paths();
+  detecting = Promise.all([execTextAsync(ytdlp, ['--version']), execTextAsync(ytdlp, ['--help'], 30000), execTextAsync(ffmpeg, ['-version']), execTextAsync(ffmpeg, ['-hide_banner', '-encoders'])])
+    .then(([yt, help, ff, enc]) => { tools = describe(ytdlp, ffmpeg, yt, help, ff, enc); return tools; })
+    .finally(() => { detecting = null; });
+  return detecting;
 }
 const status = () => {
   const t = detect();
@@ -880,4 +905,4 @@ function resume() {
   probeSoon();
 }
 
-module.exports = { status, detect, checkUrl, checkLink, KINDS, addJob, addConversions, addTrim, addAv1, addInternal, isInternal, listJobs, cancel, clearFinished, pump, resume, toAv1, probeMissing, probeSoon, PLAYLIST_MAX, CONVERT_RE };
+module.exports = { status, detect, detectAsync, checkUrl, checkLink, KINDS, addJob, addConversions, addTrim, addAv1, addInternal, isInternal, listJobs, cancel, clearFinished, pump, resume, toAv1, probeMissing, probeSoon, PLAYLIST_MAX, CONVERT_RE };

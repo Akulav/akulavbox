@@ -51,7 +51,9 @@ const config = {
   layoutNotes: layout.notes,
   tempDir: path.join(STORAGE_DIR, 'temp'),
   backupsDir: path.join(STORAGE_DIR, 'backups'),
-  /** The data folder of one of the other apps (documents, budget, tasks, ironveil) */
+  // things the server can always make again (the pages' compiled stylesheets): safe to delete, never backed up
+  cacheDir: path.join(STORAGE_DIR, 'cache'),
+  /** The data folder of one of the other apps (documents, budget, tasks) */
   appDataDir: (id) => path.join(STORAGE_DIR, id),
   // a restore waiting to be applied on the next start (see core/backup.js)
   importDir: path.join(STORAGE_DIR, 'import-staging'),

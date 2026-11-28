@@ -1,24 +1,26 @@
 // Versioned page assets for every app: the scripts and styles of a page are served at
 // <prefix>~<revision>/<path>, cached for a year, gzipped once in memory.
 //
-// One revision for the whole server: a hash of every asset file (the hub, Trove, e-Management,
-// Florin, Tick, and Vue and Tailwind from node_modules). Pages are sent with their asset URLs
-// rewritten to it (attributes, the import map), and so are the absolute imports inside the scripts
+// One revision for the whole server: a hash of every asset file's path, size and date (the hub, Trove,
+// e-Management, Florin, Tick, and Vue and Tailwind from node_modules). Pages are sent with their asset
+// URLs rewritten to it (attributes, the import map), and so are the absolute imports inside the scripts
 // (`from '/docs/js/state.js'`, '/hub/vendor/vue.js'); relative imports stay under the same revision on
 // their own. So a reload costs no request for an unchanged file, and a browser can never mix an old
 // cached module with a new page: when anything changes, every URL changes with it.
 //
 // A URL with another revision (a page cached from before an update) still gets the current file, with
-// no-cache. The revision is re-checked (file sizes and dates, cheap) at most every 2 seconds when a
-// page is sent, so an edit or an update shows without a restart.
+// no-cache. The folders are watched, so an edit or an update shows without a restart; where watching
+// isn't possible the files are re-checked (sizes and dates) at most every 2 seconds when a page is sent.
+// Serving never touches the disk otherwise: which files exist is known from the last check.
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
 
 const ASSET = /\.(?:js|mjs|css)$/;
-const roots = []; // { prefix: '/docs/', dir, files?: Map<rel, abs> } — longest prefix first
+const roots = []; // { prefix: '/docs/', dir, versioned, skip } — longest prefix first
 const vendor = new Map(); // '/hub/vendor/vue.js' -> abs path in node_modules
+const vendorFiles = new Set();
 
 /**
  * A folder whose files are served under `prefix` (the URL the page uses today, e.g. '/docs/'), and
@@ -28,47 +30,73 @@ const vendor = new Map(); // '/hub/vendor/vue.js' -> abs path in node_modules
 function addRoot(prefix, dir, { versioned = prefix, skip = null } = {}) {
   roots.push({ prefix, dir, versioned, skip });
   roots.sort((a, b) => b.prefix.length - a.prefix.length);
+  index = null;
 }
 /** A file from node_modules at a fixed URL ('/hub/vendor/vue.js') */
-const addVendor = (url, file) => vendor.set(url, file);
+const addVendor = (url, file) => { vendor.set(url, file); vendorFiles.add(file); index = null; };
 
 // ---------- the revision ----------
 let rev = null;
-let signature = '';
+let index = null; // abs path -> true, every asset file there is (as of the last check)
 let checkedAt = 0;
-const cache = new Map(); // versioned URL path -> { body, gz, type }
+let dirty = true;
+let watching = true; // false once a folder can't be watched: then poll
+const cache = new Map(); // abs path or generated URL -> { body, gz, type }
+const RECHECK_WATCHED = 60_000, RECHECK_POLLED = 2000;
+
+// A change in a page folder marks the revision for a re-check on the next page sent. One plain watcher
+// per folder (not { recursive }: on Linux some Node versions do that by polling every file), added as
+// the scan meets folders and dropped when they are gone.
+const watchers = new Map(); // dir -> FSWatcher
+let seen = new Set();
+function watchDir(dir) {
+  seen.add(dir);
+  if (watchers.has(dir) || !watching) return;
+  try {
+    const w = fs.watch(dir, { persistent: false }, () => { dirty = true; });
+    w.on('error', () => { dirty = true; try { w.close(); } catch (e) { /* closed */ } watchers.delete(dir); });
+    watchers.set(dir, w);
+  } catch (e) { watching = false; }
+}
+function dropUnseen() {
+  for (const [dir, w] of watchers) if (!seen.has(dir)) { try { w.close(); } catch (e) { /* closed */ } watchers.delete(dir); }
+  seen = new Set();
+}
 
 function walk(dir, skip, out = []) {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return out; }
+  watchDir(dir);
   for (const e of entries) {
     const p = path.join(dir, e.name);
     if (skip && skip.test(p)) continue;
     if (e.isDirectory()) walk(p, skip, out);
-    else if (ASSET.test(e.name) || e.name === 'index.html' || e.name.endsWith('.html')) out.push(p);
+    else if (ASSET.test(e.name) || e.name.endsWith('.html')) out.push(p);
   }
   return out;
 }
-const allFiles = () => [...roots.flatMap((r) => walk(r.dir, r.skip)), ...vendor.values()];
 
-/** Sizes and dates of every file: changes when any file does, without reading them */
-function quickSignature() {
+/** Every asset file, and a hash of their paths, sizes and dates: changes when any file does */
+function scan() {
   const h = crypto.createHash('sha1');
-  for (const f of allFiles()) { try { const s = fs.statSync(f); h.update(`${f}:${s.size}:${s.mtimeMs};`); } catch (e) { /* gone */ } }
-  return h.digest('hex');
+  const files = new Map();
+  for (const f of [...roots.flatMap((r) => walk(r.dir, r.skip)), ...vendorFiles]) {
+    try { const s = fs.statSync(f); files.set(f, true); h.update(`${path.relative(__dirname, f)}:${s.size}:${Math.floor(s.mtimeMs)};`); } catch (e) { /* gone */ }
+  }
+  dropUnseen();
+  return { files, rev: h.digest('base64url').slice(0, 10) };
 }
 
-/** The current revision, re-checked at most every 2 seconds */
+/** The current revision, re-checked when a watched folder changed (or every 2 seconds, unwatched) */
 function revision() {
   const now = Date.now();
-  if (rev && now - checkedAt < 2000) return rev;
+  if (rev && index && !dirty && now - checkedAt < (watching ? RECHECK_WATCHED : RECHECK_POLLED)) return rev;
   checkedAt = now;
-  const sig = quickSignature();
-  if (sig !== signature || !rev) {
-    const h = crypto.createHash('sha1');
-    for (const f of allFiles()) { try { h.update(f); h.update(fs.readFileSync(f)); } catch (e) { /* gone */ } }
-    rev = h.digest('base64url').slice(0, 10);
-    signature = sig;
+  dirty = false;
+  const s = scan();
+  index = s.files;
+  if (s.rev !== rev) {
+    rev = s.rev;
     cache.clear();
     pages.clear();
   }
@@ -78,17 +106,17 @@ function revision() {
 // ---------- URLs ----------
 /** The file behind a page URL ('/docs/js/ui.js'), and its versioned URL, or null */
 function resolve(url) {
-  if (vendor.has(url)) return { file: vendor.get(url), versioned: url.replace(/\/([^/]+)$/, `/~${revision()}/$1`) };
+  const current = revision();
+  if (vendor.has(url)) return { file: vendor.get(url), versioned: url.replace(/\/([^/]+)$/, `/~${current}/$1`) };
   const g = generated.get(url);
-  if (g) return { file: url, generated: g, versioned: `${g.versioned}~${revision()}/${g.rel}` };
+  if (g) return { file: url, generated: g, versioned: `${g.versioned}~${current}/${g.rel}` };
   for (const r of roots) {
     if (!url.startsWith(r.prefix)) continue;
     const rel = url.slice(r.prefix.length);
     if (!rel || rel.includes('..') || rel.startsWith('~')) return null;
     const file = path.join(r.dir, rel);
-    if (r.skip && r.skip.test(file)) return null;
-    try { if (!fs.statSync(file).isFile()) return null; } catch (e) { return null; }
-    return { file, versioned: `${r.versioned}~${revision()}/${rel}` };
+    if ((r.skip && r.skip.test(file)) || !index.has(file)) return null;
+    return { file, versioned: `${r.versioned}~${current}/${rel}` };
   }
   return null;
 }
@@ -106,7 +134,8 @@ function rewrite(text) {
 // ---------- Tailwind, compiled here ----------
 // A page with Tailwind's browser build and a `<style type="text/tailwindcss">` gets, in their place, a
 // link to `<its root>tailwind.css`: the same classes compiled once on the server (core/tailwind.js), so
-// the page never waits for a script to style it, and never shows up unstyled.
+// the page never waits for a script to style it, and never shows up unstyled. The result is kept in
+// the data folder's cache/ under the revision, so a restart with the same files compiles nothing.
 const generated = new Map(); // '/budget/tailwind.css' -> { css, dirs, versioned, rel }
 const TW_STYLE = /<style type="text\/tailwindcss">([\s\S]*?)<\/style>/;
 const TW_SCRIPT = /[ \t]*<script src="\/hub\/vendor\/tailwind\.js"><\/script>\r?\n?/;
@@ -146,14 +175,35 @@ function sendPage(request, reply, file) {
 // ---------- serving ----------
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
-const packed = (body, type) => ({ body, gz: body.length > 1024 ? zlib.gzipSync(body, { level: 9 }) : null, type });
+// Only the gzipped copy is kept of what compresses (every browser takes gzip); the rare client that
+// doesn't gets it unpacked on the spot. Half the memory for the same answers.
+const packed = (body, type) => (body.length > 1024 ? { body: null, gz: zlib.gzipSync(body, { level: 9 }), type } : { body, gz: null, type });
+const plain = (a) => a.body || zlib.gunzipSync(a.gz);
 
 /** Load (rewrite, gzip) an asset for a versioned URL's path part */
 function load(file) {
   const raw = fs.readFileSync(file);
   // node_modules files are taken as they are; ours get their imports versioned
-  const body = [...vendor.values()].includes(file) ? raw : Buffer.from(rewrite(raw.toString('utf-8')));
+  const body = vendorFiles.has(file) ? raw : Buffer.from(rewrite(raw.toString('utf-8')));
   return packed(body, TYPES[path.extname(file)] || 'application/octet-stream');
+}
+
+// the compiled stylesheets of earlier starts: cache/tailwind-<url>-<revision>.css
+const config = require('./config');
+const cacheFile = (url, at) => path.join(config.cacheDir, `tailwind${url.replace(/[^\w]+/g, '-')}${at}.css`);
+function readCached(url, at) {
+  try { return fs.readFileSync(cacheFile(url, at)); } catch (e) { return null; }
+}
+function writeCached(url, at, css) {
+  try {
+    fs.mkdirSync(config.cacheDir, { recursive: true });
+    const name = path.basename(cacheFile(url, at));
+    const stem = `tailwind${url.replace(/[^\w]+/g, '-')}`;
+    // the same stylesheet of older revisions goes
+    for (const n of fs.readdirSync(config.cacheDir)) if (n.startsWith(stem) && n.length === name.length && n !== name) fs.rmSync(path.join(config.cacheDir, n), { force: true });
+    fs.writeFileSync(cacheFile(url, at) + '.part', css);
+    fs.renameSync(cacheFile(url, at) + '.part', cacheFile(url, at));
+  } catch (e) { /* only a cache */ }
 }
 
 // one compile at a time per stylesheet, however many requests ask for it at once
@@ -161,8 +211,10 @@ const compiling = new Map();
 function loadGenerated(url, g) {
   if (!compiling.has(url)) {
     const at = rev;
-    compiling.set(url, require('./tailwind').compile(g.css, g.dirs, { skip: g.skip })
-      .then((css) => { const a = packed(Buffer.from(css), TYPES['.css']); if (at === rev) cache.set(url, a); return a; })
+    const done = (css) => { const a = packed(Buffer.from(css), TYPES['.css']); if (at === rev) cache.set(url, a); return a; };
+    const kept = readCached(url, at);
+    compiling.set(url, (kept ? Promise.resolve(kept) : require('./tailwind').compile(g.css, g.dirs, { skip: g.skip }).then((css) => { writeCached(url, at, css); return css; }))
+      .then(done)
       .finally(() => compiling.delete(url)));
   }
   return compiling.get(url);
@@ -185,14 +237,13 @@ function routes(fastify) {
     reply.header('Cache-Control', request.params.rev === current ? 'public, max-age=31536000, immutable' : 'no-cache')
       .header('Vary', 'Accept-Encoding').header('X-Content-Type-Options', 'nosniff').type(a.type);
     if (a.gz && /\bgzip\b/.test(String(request.headers['accept-encoding'] || ''))) return reply.header('Content-Encoding', 'gzip').send(a.gz);
-    return reply.send(a.body);
+    return reply.send(plain(a));
   };
   // the pages that use Tailwind, read now: their stylesheet must be known before any page asks for it
   // (a browser holding a page from before a restart asks for the stylesheet directly)
-  for (const r of roots) {
-    for (const f of walk(r.dir, r.skip)) {
-      if (f.endsWith('.html') && TW_STYLE.test(fs.readFileSync(f, 'utf-8'))) page(f);
-    }
+  revision();
+  for (const f of index.keys()) {
+    if (f.endsWith('.html') && !vendorFiles.has(f) && TW_STYLE.test(fs.readFileSync(f, 'utf-8'))) page(f);
   }
   const versionedPrefixes = new Set(roots.map((r) => r.versioned));
   for (const vp of versionedPrefixes) {

@@ -1,6 +1,7 @@
 const db = require('../../../src/core/db');
 const crypto = require('crypto');
-const { ZipArchive } = require('archiver');
+// archiver (and all it pulls in) loads on the first zip, not at every start: ~16 MB less memory
+const zipArchive = (opts) => new (require('archiver').ZipArchive)(opts);
 const { verifyUser } = require('../../../src/core/auth');
 const lib = require('../lib/library');
 const store = require('../lib/storage');
@@ -19,7 +20,7 @@ module.exports = async function (fastify) {
   function sendZip(reply, title, images) {
     reply.header('Content-Type', 'application/zip');
     reply.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(title)}.zip`);
-    const archive = new ZipArchive({ zlib: { level: 1 } });
+    const archive = zipArchive({ zlib: { level: 1 } });
     archive.on('error', (err) => fastify.log.error(err));
     reply.send(archive);
     store.appendToZip(archive, images.map(f => ({ file: f, name: f.filename })));

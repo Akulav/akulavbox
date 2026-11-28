@@ -10,11 +10,11 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   console.log('\nAI connector');
 
   ok((await api('/api/connector/tokens', { method: 'POST', body: { name: 'x', scopes: {} } })).status === 400, 'a connector needs access to at least one app');
-  // manga: Koma Shelf, removed in 6.0; a scope for it is dropped
-  const all = { box: 'write', documents: 'write', budget: 'write', tasks: 'write', ironveil: 'read', wickwright: 'read', manga: 'write' };
+  // manga (Koma Shelf, removed in 6.0) and ironveil (removed in 7.0): a scope for them is dropped
+  const all = { box: 'write', documents: 'write', budget: 'write', tasks: 'write', ironveil: 'read', manga: 'write' };
   const made = await api('/api/connector/tokens', { method: 'POST', body: { name: 'Check AI', scopes: all, days: 7 } });
   const token = made.data?.token;
-  ok(made.status === 200 && /^akb_[\w-]{40,}$/.test(token || '') && made.data.connector.scopes.tasks === 'write' && !('manga' in made.data.connector.scopes), 'make a token with per-app access (a removed app’s scope is dropped)', JSON.stringify(made.data?.connector));
+  ok(made.status === 200 && /^akb_[\w-]{40,}$/.test(token || '') && made.data.connector.scopes.tasks === 'write' && !('manga' in made.data.connector.scopes) && !('ironveil' in made.data.connector.scopes), 'make a token with per-app access (a removed app’s scope is dropped)', JSON.stringify(made.data?.connector));
   const listed = await api('/api/connector/tokens');
   ok(listed.data?.tokens?.some((t) => t.id === made.data.connector.id && !('token_hash' in t)) && listed.data.mcp_url.endsWith('/mcp'), 'the list never shows the token itself');
 
@@ -32,7 +32,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   ok(note.status === 202, 'MCP: notifications get 202');
   const tl = (await json(await mcp('tools/list', {})))?.result?.tools || [];
   const names = tl.map((t) => t.name);
-  ok(['akulavbox_account', 'trove_write_text_file', 'docs_create', 'florin_add_transaction', 'tick_add_task', 'ironveil_progress', 'wickwright_progress'].every((n) => names.includes(n)) && !names.some((n) => n.startsWith('koma_')),`MCP: ${names.length} tools, for every app (read-only where it is read-only)`);
+  ok(['akulavbox_account', 'trove_write_text_file', 'docs_create', 'florin_add_transaction', 'tick_add_task'].every((n) => names.includes(n)) && !names.some((n) => n.startsWith('koma_')),`MCP: ${names.length} tools, for every app (read-only where it is read-only)`);
   ok(tl.every((t) => t.inputSchema?.type === 'object' && typeof t.annotations?.readOnlyHint === 'boolean'), 'every tool has an input schema and read-only/destructive hints');
   ok((await json(await mcp('nope/nope', {})))?.error?.code === -32601, 'MCP: unknown methods are a JSON-RPC error');
 

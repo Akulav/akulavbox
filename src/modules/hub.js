@@ -23,8 +23,6 @@ assets.addRoot('/hub/', HUB, { skip: /[\\/]hub[\\/](brand|vendor|lib)([\\/]|$)/ 
 assets.addRoot('/docs/', path.join(APPS_DIR, 'documents', 'public'));
 assets.addRoot('/budget/', path.join(APPS_DIR, 'budget', 'public'));
 assets.addRoot('/tasks/', path.join(APPS_DIR, 'tasks', 'public'));
-assets.addRoot('/ironveil/', path.join(APPS_DIR, 'ironveil', 'public'));
-assets.addRoot('/wickwright/', path.join(APPS_DIR, 'wickwright', 'public'));
 assets.addRoot('/', TROVE, { versioned: '/box/' });
 // Vue for every app's page, from node_modules: no CDN, works offline. Tailwind's browser build is the
 // compiler src/core/tailwind.js runs on the server (pages get a compiled stylesheet, not the script)
@@ -53,19 +51,23 @@ module.exports = async function (fastify) {
   assets.routes(fastify);
 
   // /hub/vendor/vue.js without a revision (pages from before 5.2, scripts that name it): read and
-  // gzipped once, with an ETag, revalidated daily
-  const vendor = new Map(Object.entries(VENDOR).map(([name, file]) => {
-    const body = fs.readFileSync(file);
-    return [name, { body, gz: zlib.gzipSync(body, { level: 9 }), etag: `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"` }];
-  }));
+  // gzipped on first use (today's pages never ask), with an ETag, revalidated daily
+  const vendor = new Map();
+  const vendorFile = (name) => {
+    if (!vendor.has(name)) {
+      const body = fs.readFileSync(VENDOR[name]);
+      vendor.set(name, { gz: zlib.gzipSync(body, { level: 9 }), etag: `"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"` });
+    }
+    return vendor.get(name);
+  };
   fastify.get('/hub/vendor/:file', async (request, reply) => {
-    const v = vendor.get(request.params.file);
-    if (!v) return reply.code(404).send({ error: 'Not found' });
+    if (!Object.hasOwn(VENDOR, request.params.file)) return reply.code(404).send({ error: 'Not found' });
+    const v = vendorFile(request.params.file);
     reply.header('Cache-Control', 'public, max-age=86400').header('ETag', v.etag).header('Vary', 'Accept-Encoding');
     if (request.headers['if-none-match'] === v.etag) return reply.code(304).send();
     reply.type('text/javascript; charset=utf-8');
     if (/\bgzip\b/.test(String(request.headers['accept-encoding'] || ''))) return reply.header('Content-Encoding', 'gzip').send(v.gz);
-    return reply.send(v.body);
+    return reply.send(zlib.gunzipSync(v.gz));
   });
 
   const page = (file, dir = HUB) => async (request, reply) => assets.sendPage(request, reply, path.join(dir, file));
@@ -118,15 +120,19 @@ module.exports = async function (fastify) {
   // signed in, and their AkulavBox profile picture. Read-only; other sites can't read the answer
   // (no CORS with credentials) and SameSite=Lax keeps the cookie off their requests anyway.
   const pictureOf = db.prepare('SELECT profile_image FROM users WHERE id = ?');
-  const pictureVersion = (img) => crypto.createHash('sha1').update(img).digest('hex').slice(0, 12);
+  // the picture's version from its length and two samples, without reading (or hashing) the whole
+  // picture on every page load of every app
+  const pictureSig = db.prepare(`SELECT length(profile_image) AS n, substr(profile_image, length(profile_image) / 2, 64) AS mid,
+    substr(profile_image, -64) AS tail FROM users WHERE id = ?`);
+  const pictureVersion = (p) => crypto.createHash('sha1').update(`${p.n}:${p.mid}:${p.tail}`).digest('hex').slice(0, 12);
   fastify.get('/api/session/me', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const s = session.userOf(request, reply);
     if (!s) return reply.code(401).send({ error: 'Not signed in' });
-    const img = pictureOf.get(s.user.id)?.profile_image;
+    const img = pictureSig.get(s.user.id);
     // the apps the account may open, for the app switcher in the account menu
     const list = apps.APPS.filter((a) => apps.access(s.user.id, a.id).enabled && apps.status(a.id) === 'running').map((a) => ({ id: a.id, name: a.name, path: a.path, color: a.color }));
-    return { id: s.user.id, username: s.user.username, role: s.user.role, avatar: img ? `/api/session/avatar?v=${pictureVersion(img)}` : null, apps: list };
+    return { id: s.user.id, username: s.user.username, role: s.user.role, avatar: img?.n ? `/api/session/avatar?v=${pictureVersion(img)}` : null, apps: list };
   });
   fastify.get('/api/session/avatar', async (request, reply) => {
     const s = session.userOf(request, reply);

@@ -4,7 +4,7 @@ const os = require('os');
 const bcrypt = require('../core/hash');
 const crypto = require('crypto');
 const config = require('../core/config');
-const { verifyAdmin, revokeSessions, setPassword, PASSWORD_MIN } = require('../core/auth');
+const { verifyAdmin, revokeSessions, setPassword, PASSWORD_MIN, usernameProblem, renameUser } = require('../core/auth');
 const activity = require('../core/activity');
 const thumbs = require('../../apps/trove/lib/thumbs');
 const disk = require('../core/disk');
@@ -12,7 +12,6 @@ const maintenance = require('../../apps/trove/lib/maintenance');
 const downloader = require('../../apps/trove/lib/downloader');
 const apps = require('../core/apps');
 
-const USERNAME_RE = /^[\p{L}\p{N}._ -]{1,32}$/u;
 const startedAt = Date.now();
 
 module.exports = async function (fastify) {
@@ -27,9 +26,9 @@ module.exports = async function (fastify) {
     const { password, quota } = request.body || {};
     const role = request.body?.role === 'admin' ? 'admin' : 'user';
     if (!username || !password) return reply.code(400).send({ error: 'Username and password are required' });
-    if (!USERNAME_RE.test(username)) return reply.code(400).send({ error: 'Usernames are 1–32 letters, numbers, spaces, dots, dashes or underscores.' });
+    const nameProblem = usernameProblem(username);
+    if (nameProblem) return reply.code(400).send({ error: nameProblem });
     if (String(password).length < PASSWORD_MIN) return reply.code(400).send({ error: `Passwords need at least ${PASSWORD_MIN} characters.` });
-    if (db.prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(username)) return reply.code(400).send({ error: 'That username is already taken.' });
 
     const id = crypto.randomUUID();
     const hash = await bcrypt.hash(String(password), 10);
@@ -58,10 +57,22 @@ module.exports = async function (fastify) {
     });
 
     // every app forgets the account too: Trove its files, folders, albums and counter
-    // (apps/trove/index.js), e-Management, Florin, Tick and Ironveil theirs
+    // (apps/trove/index.js), e-Management, Florin and Tick theirs
     apps.deleteUser(id);
     activity.log(request, 'admin.user_deleted', { target: target.username });
     return { success: true };
+  });
+
+  // Rename an account (its sessions stay signed in: tokens are tied to the id, not the name)
+  fastify.patch('/api/admin/users/:id/username', { preHandler: verifyAdmin }, async (request, reply) => {
+    const username = String(request.body?.username || '').trim();
+    const before = db.prepare('SELECT username FROM users WHERE id = ?').get(request.params.id)?.username;
+    if (before === undefined) return notFound(reply);
+    const problem = usernameProblem(username, request.params.id);
+    if (problem) return reply.code(400).send({ error: problem });
+    renameUser(request.params.id, username);
+    activity.log(request, 'admin.user_renamed', { target: username, detail: `Was ${before}` });
+    return { success: true, username };
   });
 
   // Force password reset (signs the user out everywhere)

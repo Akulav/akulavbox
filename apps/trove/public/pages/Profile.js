@@ -2,7 +2,7 @@ import { ref, reactive, computed, nextTick, onMounted } from 'vue';
 import Icon from '../components/Icon.js';
 import { Avatar } from '../components/Shell.js';
 import { BrandMark, MadeBy } from '../components/Brand.js';
-import { api, account, refreshAccount, formatBytes, parseDbDate, session, setSession, storage, app } from '../lib/api.js';
+import { api, account, refreshAccount, formatBytes, parseDbDate, session, setSession, storage, app, bus } from '../lib/api.js';
 import { toast, attempt } from '../lib/ui.js';
 import { lib } from '../lib/cdn.js';
 
@@ -45,6 +45,23 @@ export default {
             <button v-if="account.profile_image" class="btn btn-ghost btn-sm" @click="removeAvatar">Remove photo</button>
           </div>
         </div>
+      </section>
+
+      <section class="panel p-5 md:p-6">
+        <h2 class="title text-lg mb-1">Username</h2>
+        <p class="text-muted text-[13.5px] mb-5">The name you sign in with, in every app. You stay signed in everywhere.</p>
+        <form @submit.prevent="changeUsername" class="grid gap-4 max-w-sm">
+          <div>
+            <label class="label" for="uname">New username</label>
+            <input id="uname" v-model.trim="un.name" class="input" autocomplete="username" maxlength="32" required :placeholder="account.username || session.username">
+            <p class="text-xs text-muted mt-1.5">Letters, numbers, spaces, dots, dashes or underscores, up to 32.</p>
+          </div>
+          <div>
+            <label class="label" for="unpw">Password</label>
+            <input id="unpw" v-model="un.password" type="password" class="input" autocomplete="current-password" required>
+          </div>
+          <div><button type="submit" class="btn btn-primary" :disabled="un.busy || !un.name || un.name === (account.username || session.username)"><Icon v-if="un.busy" name="loader" :size="15" />Change username</button></div>
+        </form>
       </section>
 
       <section class="panel p-5 md:p-6" :class="session.weakPassword ? '!border-accent/60' : ''">
@@ -188,6 +205,7 @@ export default {
   `,
   setup() {
     const pw = reactive({ current: '', next: '', repeat: '', busy: false });
+    const un = reactive({ name: '', password: '', busy: false });
     const fileInputRef = ref(null);
     const cropImageSrc = ref(null);
     const cropperImageRef = ref(null);
@@ -244,6 +262,17 @@ export default {
     }
     async function removeAvatar() {
       await attempt(async () => { await api('/api/user/profile', { method: 'PATCH', body: { profile_image: null } }); account.profile_image = null; }, 'Photo removed');
+    }
+    async function changeUsername() {
+      un.busy = true;
+      const r = await attempt(() => api('/api/user/username', { method: 'PATCH', body: { username: un.name, password: un.password } }), 'Username changed');
+      un.busy = false;
+      if (!r) return;
+      setSession(r.token);
+      account.username = r.username;
+      Object.assign(un, { name: '', password: '' });
+      // the account menus of the other open apps show the new name
+      bus.post('account');
     }
     async function changePassword() {
       if (pw.next !== pw.repeat) return;
@@ -313,7 +342,7 @@ export default {
       loadLogins();
       loadCookies().then(() => { if (location.hash.includes('cookies')) document.getElementById('link-downloads')?.scrollIntoView({ behavior: 'smooth' }); });
     });
-    return { account, session, app, pct, spaceApps, pw, strength, themes, theme, setTheme, motion, setMotion, fileInputRef, cropImageSrc, cropperImageRef,
+    return { account, session, app, pct, spaceApps, pw, un, changeUsername, strength, themes, theme, setTheme, motion, setMotion, fileInputRef, cropImageSrc, cropperImageRef,
       onFileSelected, cancelCrop, confirmCrop, removeAvatar, changePassword, setXxx, formatBytes, since, ck, cookieFile, saveCookies, onCookieFile, removeCookies,
       logins, shownLogins, deviceOf, when, signingOut, signOutOthers };
   },
