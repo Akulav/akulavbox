@@ -430,7 +430,8 @@ async function main() {
         const csp = r.headers.get('content-security-policy') || '';
         const script = (/script-src ([^;]*)/.exec(csp) || [])[1] || '';
         const inline = [...String(r.data).matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/\ssrc=/.test(m[1] || '') && m[2].trim());
-        const hashed = inline.every((m) => script.includes(`'sha256-${crypto.createHash('sha256').update(m[2]).digest('base64')}'`));
+        // a browser hashes the script's text after the HTML parser turned CRLF into LF (CRLF checkouts on Windows)
+        const hashed = inline.every((m) => script.includes(`'sha256-${crypto.createHash('sha256').update(m[2].replace(/\r\n?/g, '\n')).digest('base64')}'`));
         ok(/'self'/.test(script) && !/unsafe-inline/.test(script) && hashed && /default-src 'self'/.test(csp), `${p}: scripts only from this server, its inline ones by hash`);
       }
       const sts = await api('/api/health', { auth: false, headers: { 'X-Forwarded-Proto': 'https' } });
