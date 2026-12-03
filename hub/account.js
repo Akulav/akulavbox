@@ -177,10 +177,10 @@
         '<div class="head">' + this.avatar(true) + '<div><b>' + esc(u.username) + '</b><span class="role">' + esc(roleName(u.role)) + '</span><span class="acct">' + T.account + '</span></div></div>' +
         '<slot></slot><div class="sep slot-sep"></div>' +
         '<a class="item" role="menuitem" href="/">' + svg('grid') + T.apps + '</a>' +
-        '<a class="item" role="menuitem" href="/box/#/profile">' + svg('user') + T.profile + '</a>' +
+        '<a class="item" role="menuitem" href="/profile">' + svg('user') + T.profile + '</a>' +
         '<a class="item" role="menuitem" href="/connect">' + svg('plug') + T.connect + '</a>' +
         (u.role === 'admin' ? '<a class="item" role="menuitem" href="/admin">' + svg('shield') + T.admin + '</a>' +
-          '<a class="item" role="menuitem" href="/box/#/admin">' + svg('settings') + T.server + '</a>' : '') +
+          '<a class="item" role="menuitem" href="/settings">' + svg('settings') + T.server + '</a>' : '') +
         '<button class="item danger" role="menuitem" type="button" data-out>' + svg('logout') + T.out + '</button>';
       var mark = () => this.menu.classList.toggle('has-slot', this.children.length > 0);
       mark();

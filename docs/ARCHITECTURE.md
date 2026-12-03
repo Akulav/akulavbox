@@ -71,7 +71,7 @@ Each app is a Fastify plugin registered by `apps/index.js` under its prefix, wit
 2. `src/server.js` validates the config and exits with a readable message if `MASTER_KEY` or `JWT_SECRET` is wrong.
 3. `src/core/db.js` opens SQLite and runs **`src/core/migrations.js`**. Pending steps run in order inside transactions, and an existing database is first snapshotted with `VACUUM INTO` to `data/backups/`. Then the pragmas are set (WAL, `synchronous=NORMAL`, busy timeout) and the default admin is created on an empty database.
 4. `apps/trove/lib/library.js` adopts locked library folders created by older versions (idempotent).
-5. Route modules register under `src/modules/` (AkulavBox: `files`, `media`, `zip`, `user`, `trash`, `albums`, `music`, `library`, `collections`, `downloads`; the server: `auth`, `hub`, `admin`, `console`, `connector`, `backups`, `updates`), then the apps (`apps/index.js`).
+5. Route modules register under `src/modules/` (AkulavBox: `files`, `media`, `zip`, `user`, `trash`, `albums`, `music`, `library`, `collections`, `downloads`; the server: `auth`, `hub`, `admin`, `console`, `connector`, `backups`), then the apps (`apps/index.js`).
 
 ## Schema versioning
 
@@ -144,7 +144,7 @@ The cover and artwork sub-folders (`library.HIDDEN`) are hidden from Files listi
   5. Filing: none. Collections and playlists are the user's own; Videos → Creators and Music → Artists group downloads by `participants`.
 - Links must be public http(s). Private, loopback, link-local, shared (100.64/10) and multicast addresses are refused, literal or after a DNS lookup (`checkLink`), as are `localhost`, `.local`, `.internal` and `.lan` names. Redirects the site makes later aren't checked; `DOWNLOAD_PROXY` isolates yt-dlp completely. yt-dlp is spawned with an argument array and `--` before the URL.
 - The duplicate check (`media_meta.source_id`) only looks in the folder being saved to, so a link can be kept both as a video and as a song.
-- **Sign-in cookies** (`apps/trove/lib/cookies.js`): per user in `data/box/private/cookies/<id>.enc` (16-byte IV, then AES-256-CTR with `MASTER_KEY`). A plain copy is written into the job's work folder only while yt-dlp runs and is removed with it. Errors that ask for sign-in get a hint pointing to Profile → Link downloads.
+- **Sign-in cookies** (`apps/trove/lib/cookies.js`): per user in `data/box/private/cookies/<id>.enc` (16-byte IV, then AES-256-CTR with `MASTER_KEY`). A plain copy is written into the job's work folder only while yt-dlp runs and is removed with it. Errors that ask for sign-in get a hint pointing to Trove settings → Link downloads.
 - **Video → song** jobs have the url `akulavbox:video/<fileId>` and go through the same queue: decrypt to the work folder, ffprobe the audio codec, copy it when browsers play it (AAC → m4a, MP3, Opus, FLAC, Vorbis) or encode to AAC, store it in Music with the video's details, copy the cover (or grab a frame) into Artwork, and file it in the creator's playlist. Without yt-dlp, only conversions run.
 - yt-dlp gets `--js-runtimes node:<this Node>` when it supports it (YouTube needs a JS runtime for its full format list), and a download that hits "Requested format is not available" is retried with `bv*+ba/b`, then with yt-dlp's default choice.
 - Video width and height live in `media_meta.width/height`: ffprobed for downloads and trims, read by the browser (`readVideoSize`, header only) for uploads.
@@ -171,17 +171,10 @@ Compares `data/box/users/` with `files` (AkulavBox only). Files written in the l
 ## Activity log (`src/core/activity.js`)
 
 - `activity.log(request, action, { target, detail, user })` adds a row to `activity` (who from `request.user`, IP from `request.ip`; `user` for actions with no session, like a failed sign-in). It never throws. Rows go after `ACTIVITY_DAYS` (default 180) and beyond 50,000.
-- Actions: `auth.*` (sign-in, failed, locked), `account.*`, `admin.user_*`, `share.*`, `backup.*`, `admin.update_*`, `admin.storage_cleaned`, `admin.server_restart`. The Admin filter groups them by prefix. Delete-user removes the account's own rows (`forgetUser`); the admin's "deleted account" row stays.
+- Actions: `auth.*` (sign-in, failed, locked), `account.*`, `admin.user_*`, `share.*`, `backup.*`, `admin.storage_cleaned`, `admin.server_restart`. The Admin filter groups them by prefix. Delete-user removes the account's own rows (`forgetUser`); the admin's "deleted account" row stays.
 - A restore applied (or refused) at startup is logged once the server listens, since the swap runs before the database opens.
 - **The change log** (`src/core/changes.js`): an `onResponse` hook records every successful non-GET request to an app (Trove's `/api/…` minus the account's own routes, `/docs/`, `/budget/`, `/tasks/`) as `change.<app>`, with a readable target ("Tick: Added tasks “Call the bank”") and the method and path as detail. New routes are covered without logging them by hand. The account comes from `request.user` or the session cookie.
-- **What an AI connector did**: the `via` column names who acted for the account ("AI connector “Claude”"). Requests the connector makes in the process (`connector/tools.js` `call`) carry a one-time id in `x-akb-via` that only the server knows, so a request from outside can't claim it. A write tool's call is also logged as `connector.<app>` (tool name, arguments cut short). The tool `akulavbox_changes` reads the account's own entries, only for the apps the token may read; Admin → Activity filters them as "Changes in apps" and "AI connectors".
-
-## Updates from GitHub (`src/core/updater.js`)
-
-- The newest version is `package.json` on `UPDATE_BRANCH` (default `main`) of the repository named in `package.json` → `repository` (or `UPDATE_REPO`, or the git remote). No releases or tags are needed. Checked every 6 hours; notes are the `CHANGELOG.md` sections newer than the running version.
-- **git mode** (the app folder is a clone and git runs): refuse if tracked files are modified, `git fetch origin <branch>`, `git merge --ff-only <sha>`. Rollback is `git reset --hard <previous sha>`.
-- **archive mode**: download `/tarball/<sha>`, unpack with `tar`, check its version, copy the current code (everything but `data/`, `data/`, the data folder if it sits in the app folder, `node_modules/`, `.git/`, `.env*`, `logs/`) to `data/updates/backup-<version>-<time>/`, copy the new code over, and delete files under `src/ apps/trove/public/ scripts/ docs/ apps/ hub/` that the new version no longer has. Rollback copies the backup back.
-- `npm install --omit=dev` runs when `dependencies`/`optionalDependencies` changed; if it fails the old code is put back. The previous version is recorded in `data/updates/state.json`. The running process keeps the old code until it restarts.
+- **What an AI connector did**: the `via` column names who acted for the account ("AI connector “Claude”"). Requests the connector makes in the process (`connector/tools.js` `call`) carry a one-time id in `x-akb-via` that only the server knows, so a request from outside can't claim it. A write tool's call is also logged as `connector.<app>` (tool name, arguments cut short). The tool `akulavbox_changes` reads the account's own entries, only for the apps the token may read; Server settings → Activity filters them as "Changes in apps" and "AI connectors".
 
 ## The launcher, sign-in and the Admin console (`hub/`, `src/modules/hub.js`, `src/modules/console.js`)
 
@@ -190,17 +183,18 @@ Compares `data/box/users/` with `files` (AkulavBox only). Files written in the l
 - `/` (`index.html`, `home.js`): the apps of the signed-in account (`GET /api/apps`) with what each stores, and the account's storage split by app. Links from before 4.0 (`/#/files/…`) are forwarded to `/box/`.
 - `/login` (`login.html`, `login.js`): signs in, then goes to `?next=` (a path on this server only). It lists the apps from `GET /api/apps/catalog` (the one list in `app-list.js`).
 - `/connect` (`connect.html`, `connect.js`): the account's AI connectors. `/oauth/authorize` (`authorize.html`, `authorize.js`): an AI app asks to connect.
-- `/admin` (`admin.html`, `console.js`): accounts with their storage and what they keep in each app (`GET /api/admin/console`), the apps' status, and the account actions of `admin.js`. Its header links to Server settings.
-- **Server settings** (Trove's `#/admin/<tab>`, `apps/trove/public/pages/AdminPanel.js`, admins only, also in the account menu): Dashboard (the server, the link downloader, updates, a link to the Admin console), Storage (the disk, the storage check, backups) and Activity (the log). `#/admin/updates` opens the Dashboard at Updates.
+- `/admin` (`admin.html`, `console.js`): accounts with their one storage space (`GET /api/admin/console`), the apps' status, and the account actions of `admin.js`. Its header links to Server settings.
+- `/profile` (`profile.html`, `profile.js`): the signed-in account for every app: picture (cropped with Cropper from `hub/lib/`, loaded on demand), username, password, recent sign-ins (`GET /api/user/activity`), sign out other devices, the storage space and the theme. Each app's own settings (Trove settings: link download cookies, the XXX section, the background) stay in the app.
+- `/settings` (`settings.html`, `settings.js`, admins only, also in the account menu): **Server settings**, AkulavBox's and not one app's. Tabs in the hash: `#dashboard` (the server, the link downloader, a link to the Admin console), `#storage` (the disk and the storage check), `#backups` (download, schedule and restore a full backup, restart) and `#activity` (the log). Trove's old `#/admin/<tab>` links forward here, and `#/profile` to `/profile`.
 
 ## Frontend (`apps/trove/public/`)
 
 - Trove's page. No build step: `index.html` defines an import map (Vue from `/hub/vendor/vue.js`, the server's copy), the Tailwind theme (a `<style type="text/tailwindcss">` the server compiles into a versioned stylesheet, `src/core/tailwind.js`), the design tokens (CSS variables per theme), and `modulepreload` hints for every module.
 - Served at `/box/` (its files stay at the root paths, so `index.html` is unchanged). Signing in and out goes through `/login`.
 - `app.js` holds the shell: hash routing (`#/files/<folder>`, `#/albums/<col>/<album>`, …), the top navigation bar (bottom bar on phones), account menu, banners, and shortcuts.
-- Admin is `pages/AdminPanel.js` plus `components/BackupPanel.js` (export, schedule, restore) and `components/ActivityLog.js`.
+- Its own settings are `pages/Settings.js` (`#/settings`): link download cookies, the XXX section, the background animation. The account and the server are AkulavBox's (`/profile`, `/settings`).
 - `lib/` holds shared state and services: `api.js` (fetch wrapper, session, version check, `restartServer`, `sleep`, `waitOnline`), `upload.js` (parallel chunked uploads, cancel and retry, folder drops), `trash.js` (move to trash + Undo), `player.js` (one global `<audio>`), `library.js` (thumbnails, covers, filters), `lists.js` (long lists), `ui.js` (toasts and dialogs).
 - **Long lists** (`lib/lists.js`): `useRenderLimit` renders a chunk of a list and adds the next one when a marker after it nears the viewport; the rendered list is always a prefix, so indexes match the full list. `useSelection` keeps selected ids in an array with a Set for lookups. Use both for any list that can reach thousands of items.
 - JSON answers over 4 KB are gzip-compressed in `server.js` when the browser accepts it.
 - `pages/` has one component per section. `components/` holds the shared UI: Shell (toasts, upload tray, player), FileViewer, Library (thumbnails, editors), Brand, and Icon.
-- Motion lives in CSS (`.stagger`, `.rise`, `.lift`, `.page-*` transitions, `.app-bg`). It is turned off by `prefers-reduced-motion` or `html[data-motion="off"]` (the Profile setting).
+- Motion lives in CSS (`.stagger`, `.rise`, `.lift`, `.page-*` transitions, `.app-bg`). It is turned off by `prefers-reduced-motion` or `html[data-motion="off"]` (Trove settings).

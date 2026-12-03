@@ -4,7 +4,7 @@ const lib = require('../lib/library');
 
 // Sections backed by a locked folder + per-file details (title, participants, tags…)
 const SECTIONS = { videos: 'videos', books: 'books', music: 'music', photos: 'gallery', xxx: 'xxx' };
-const XXX_OFF = 'The XXX section is turned off. Turn it on in Profile.';
+const XXX_OFF = 'The XXX section is turned off. Turn it on in Trove settings.';
 
 const TEXT_FIELDS = { title: 300, details: 10000, date: 40, series: 300 };
 

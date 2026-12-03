@@ -25,7 +25,6 @@ const env = {
   YTDLP_PATH: path.join(__dirname, 'test', 'fake-yt-dlp.js'),   // no network: a stand-in answers like yt-dlp
   FFMPEG_PATH: path.join(__dirname, 'test', 'fake-ffmpeg.js'),  // and ffprobe
   AUTO_INSTALL_TOOLS: '0',
-  UPDATES: 'off',   // never ask GitHub during the test
   DOWNLOAD_STALL_SECONDS: '5',
 };
 const dbArg = process.argv.indexOf('--db');
@@ -335,7 +334,7 @@ async function main() {
       console.log('\nSign-in cookies');
       await api('/api/downloads', { method: 'POST', body: { url: 'https://www.youtube.com/watch?v=agegate', kind: 'video' } });
       jobs = await waitJobs('video');
-      ok(jobs[0].status === 'error' && /Profile → Link downloads/.test(jobs[0].error) && !/--cookies/.test(jobs[0].error), 'age-restricted videos explain how to add cookies', jobs[0].error);
+      ok(jobs[0].status === 'error' && /Trove settings → Link downloads/.test(jobs[0].error) && !/--cookies/.test(jobs[0].error), 'age-restricted videos explain how to add cookies', jobs[0].error);
       ok((await api('/api/downloads/cookies', { method: 'PUT', body: { text: 'not a cookie file' } })).status === 400, 'a non-cookie file is refused');
       const cookieText = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1893456000\tSID\tsecret-value\n';
       const saved = await api('/api/downloads/cookies', { method: 'PUT', body: { text: cookieText } });
@@ -425,7 +424,7 @@ async function main() {
       ok(/object-src 'none'/.test(page.headers.get('content-security-policy') || '') && /frame-ancestors/.test(page.headers.get('content-security-policy') || ''), 'the app page has a restrictive CSP');
       ok(!page.headers.get('x-powered-by'), 'the server doesn’t announce its version on every response');
       // every page lets only its own scripts run: files from this server, and its inline ones by hash
-      for (const p of ['/', '/login', '/box/', '/admin', '/connect']) {
+      for (const p of ['/', '/login', '/box/', '/admin', '/settings', '/profile', '/connect']) {
         const r = await api(p, { auth: false });
         const csp = r.headers.get('content-security-policy') || '';
         const script = (/script-src ([^;]*)/.exec(csp) || [])[1] || '';
@@ -525,14 +524,7 @@ async function main() {
       ok((await act('?q=%25')).items.length === 0, 'search text is literal (no LIKE wildcards)');
 
       console.log('\nUpdates');
-      const upd = await api('/api/admin/updates');
-      ok(upd.status === 200 && upd.data.enabled === false && upd.data.repo === 'Akulav/akulavbox' && upd.data.current === health.data.version, 'update info (repo from package.json, off in tests)');
-      ok((await api('/api/admin/updates/apply', { method: 'POST' })).status === 400, 'nothing to install without a newer version');
-      ok((await api('/api/admin/updates/rollback', { method: 'POST' })).status === 400, 'no rollback before an update');
-      process.env.STORAGE_DIR = tmp; // the module loads config, which must not touch the real data/
-      const { newer, notesSince } = require('../src/core/updater');
-      ok(newer('2.10.0', '2.9.9') && !newer('2.2.0', '2.2.0') && !newer('1.9.9', '2.0.0'), 'version comparison');
-      ok(notesSince('# C\n\n## 2.3.0 (x)\n- new\n\n## 2.2.0 (y)\n- old\n', '2.2.0') === '## 2.3.0 (x)\n- new', 'release notes since the installed version');
+      ok((await api('/api/admin/updates')).status === 404 && (await api('/api/admin/updates/apply', { method: 'POST' })).status === 404, 'updates from GitHub are gone');
 
       console.log('\nStorage check');
       const adminDir = path.join(tmp, 'box', 'users', 'admin-uuid-0000');

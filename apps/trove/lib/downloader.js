@@ -363,8 +363,8 @@ function explain(err, hadCookies) {
   const msg = String(err.message || err);
   if (err.cancelled || !NEEDS_SIGN_IN.test(msg)) return err;
   const hint = hadCookies
-    ? ' Your saved sign-in cookies may have expired: export fresh ones in Profile → Link downloads.'
-    : ' Save your browser’s sign-in cookies in Profile → Link downloads, then try again.';
+    ? ' Your saved sign-in cookies may have expired: export fresh ones in Trove settings → Link downloads.'
+    : ' Save your browser’s sign-in cookies in Trove settings → Link downloads, then try again.';
   return new Error((msg.split(/ Use --cookies| See https?:\/\//)[0].trim() + hint).slice(0, 500));
 }
 

@@ -33,7 +33,7 @@ export default {
         this.busy = false;
       }
     },
-    openProfile: () => (window.location.href = '/box/#/profile'),
+    openProfile: () => (window.location.href = '/profile'),
     exportAll: () => (window.location.href = `${API}/transactions/export.csv`),
   },
   template: /*html*/ `

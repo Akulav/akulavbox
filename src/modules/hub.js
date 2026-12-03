@@ -74,6 +74,8 @@ module.exports = async function (fastify) {
   fastify.get('/', page('index.html'));
   fastify.get('/login', page('login.html'));
   fastify.get('/admin', page('admin.html'));
+  fastify.get('/settings', page('settings.html'));
+  fastify.get('/profile', page('profile.html'));
   fastify.get('/connect', page('connect.html'));
   // an AI app asks to connect (the rest of OAuth is in modules/connector.js)
   fastify.get('/oauth/authorize', page('authorize.html'));

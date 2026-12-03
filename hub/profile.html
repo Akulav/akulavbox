@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Profile · AkulavBox</title>
+  <meta name="referrer" content="same-origin">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <meta name="theme-color" content="#0A0C11">
+  <script src="/hub/theme.js"></script>
+  <script src="/hub/account.js" defer></script>
+  <link rel="preload" href="/hub/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/hub/fonts/fonts.css">
+  <link rel="stylesheet" href="/hub/hub.css">
+  <link rel="modulepreload" href="/hub/common.js">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/" id="lockup" aria-label="AkulavBox, all apps"></a>
+            <span class="spacer"></span>
+      <div id="account" style="display:flex;align-items:center;gap:4px"></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="boot" class="boot">Loading…</div>
+    <div id="page" hidden>
+      <div class="page-head"><div style="flex:1;min-width:220px"><h1>Profile</h1><p class="muted">Your AkulavBox account, the same in every app.</p></div></div>
+      <div id="weak"></div>
+      <section class="panel sect">
+        <div class="profile-top">
+          <span id="avatar"></span>
+          <div style="flex:1;min-width:200px">
+            <p style="font-size:22px;font-weight:700" id="name"></p>
+            <p class="muted" style="font-size:13px" id="since"></p>
+            <div class="inline" style="margin-top:12px">
+              <label class="btn btn-sm" for="photo-file" id="photo-btn"></label>
+              <input type="file" id="photo-file" accept="image/*" hidden>
+              <button class="btn btn-sm" id="photo-remove" hidden>Remove photo</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel sect" id="space"></section>
+      <div class="grid2" style="margin-bottom:16px">
+        <section class="panel sect">
+          <h2>Username</h2>
+          <p class="lead">The name you sign in with, in every app.</p>
+          <form class="form-grid" id="un-form">
+            <div><label class="label" for="un-name">New username</label><input class="input" id="un-name" name="username" autocomplete="username" maxlength="32" required></div>
+            <div><label class="label" for="un-pass">Your password</label><input class="input" id="un-pass" name="password" type="password" autocomplete="current-password" required></div>
+            <div><button class="btn btn-primary" id="un-save">Change username</button></div>
+          </form>
+        </section>
+        <section class="panel sect">
+          <h2>Password</h2>
+          <p class="lead">Changing it signs out your other devices.</p>
+          <form class="form-grid" id="pw-form">
+            <div><label class="label" for="pw-cur">Current password</label><input class="input" id="pw-cur" name="current" type="password" autocomplete="current-password" required></div>
+            <div><label class="label" for="pw-new">New password</label><input class="input" id="pw-new" name="next" type="password" autocomplete="new-password" minlength="8" required>
+              <div class="meter" style="margin-top:8px" hidden id="pw-meter"><span></span></div><p class="note" id="pw-strength"></p></div>
+            <div><label class="label" for="pw-rep">Repeat it</label><input class="input" id="pw-rep" name="repeat" type="password" autocomplete="new-password" required></div>
+            <div><button class="btn btn-primary" id="pw-save">Change password</button></div>
+          </form>
+        </section>
+      </div>
+      <section class="panel sect">
+        <div class="sect-head"><h2>Recent sign-ins</h2><button class="btn btn-sm" id="signout-others"></button></div>
+        <ul class="list" id="logins"></ul>
+        <button class="btn btn-sm" id="logins-all" hidden style="margin-top:8px">Show all</button>
+      </section>
+      <section class="panel sect setting">
+        <div><h2 style="font-size:17px">Theme</h2><small>For every app, in this browser.</small></div>
+        <div class="seg" role="radiogroup" aria-label="Theme" id="theme"></div>
+      </section>
+    </div>
+    <div class="overlay" id="crop" hidden>
+      <div class="panel dialog" role="dialog" aria-modal="true" aria-label="Crop your photo" style="max-width:520px;width:100%">
+        <h3>Crop your photo</h3>
+        <div class="cropper-box" style="margin-top:12px"><img id="crop-img" alt=""></div>
+        <div class="actions"><button type="button" class="btn" id="crop-cancel">Cancel</button><button type="button" class="btn btn-primary" id="crop-save">Save photo</button></div>
+      </div>
+    </div>
+    <footer class="footer" id="footer"></footer>
+  </main>
+  <script type="module" src="/hub/profile.js"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import { api, session, toLogin, icon, lockup, esc, appTile, formatBytes, relative, avatar, accountMenu, madeBy, toast, dialog } from './common.js';
 
-// The Admin console: every account, its storage (one space for every app) and what it keeps in each
-// app. Accounts, passwords, roles and storage use the /api/admin/users routes (src/modules/admin.js).
+// The Admin console: every account and its storage (one space for every app). Accounts, passwords,
+// roles and storage use the /api/admin/users routes (src/modules/admin.js).
 
 const $ = (id) => document.getElementById(id);
 const GB = 1024 ** 3;
@@ -13,45 +13,25 @@ let query = '';
 const pct = (used, quota) => (quota ? Math.min(100, Math.round(((used || 0) / quota) * 100)) : 0);
 
 function statsHtml(d) {
-  const by = Object.fromEntries(d.apps.map((a) => [a.id, a]));
   const disk = d.disk;
+  const used = d.users.reduce((n, u) => n + ((u.space ? u.space.used_bytes : u.used_bytes) || 0), 0);
+  const quota = d.users.reduce((n, u) => n + (u.quota_bytes || 0), 0);
   const tiles = [
     [icon('users'), 'Accounts', d.users.length, `${d.users.filter((u) => u.role === 'admin').length} admin`],
+    [icon('database'), 'Stored', formatBytes(used), `of ${formatBytes(quota)} given out`],
     [icon('hdd'), 'Free disk', disk ? formatBytes(disk.free) : '—', disk ? `of ${formatBytes(disk.total)}` : d.storage_dir],
-    ...['box', 'documents'].filter((id) => by[id]).map((id) => {
-      const a = by[id];
-      const t = a.totals;
-      return [`<span class="dot" style="width:8px;height:8px;border-radius:50%;background:${a.color}"></span>`, a.name,
-        a.status === 'running' ? formatBytes(t?.bytes || 0) : '—',
-        a.status !== 'running' ? (a.problem || 'not running') : `${(t?.items ?? 0).toLocaleString()} ${t?.label || 'items'}`];
-    }),
   ];
   return tiles.map(([ic, k, v, s]) => `<div class="panel stat"><p class="k">${ic}${esc(k)}</p><p class="v num">${esc(v)}</p><p class="s">${esc(s)}</p></div>`).join('');
 }
 
-/** The account's one storage space: a bar split by app, and the button that sets its size */
-function spaceCell(u, apps) {
-  const s = u.space || { quota_bytes: u.quota_bytes, used_bytes: u.used_bytes, by_app: { box: u.used_bytes } };
+/** The account's one storage space, for every app: how full it is, and the button that sets its size */
+function spaceCell(u) {
+  const s = u.space || { quota_bytes: u.quota_bytes, used_bytes: u.used_bytes };
   const p = pct(s.used_bytes, s.quota_bytes);
   return `<div class="ua ua-space">
     <div class="ua-head"><span class="n">Storage</span><span class="chip ${p >= 90 ? 'chip-danger' : ''}">${p}%</span></div>
-    <div class="space-bar">${apps.filter((a) => a.quota && s.by_app[a.id] > 0).map((a) => `<span style="width:${pct(s.by_app[a.id], s.quota_bytes)}%;--c:${a.color}" title="${esc(a.name)}: ${formatBytes(s.by_app[a.id])}"></span>`).join('')}</div>
+    <div class="meter ${p >= 90 ? 'warn' : ''}"><span style="width:${p}%"></span></div>
     <div class="ua-line"><span class="num">${formatBytes(s.used_bytes)} of ${formatBytes(s.quota_bytes)}</span><button data-act="box-quota" data-id="${esc(u.id)}">Change</button></div>
-  </div>`;
-}
-
-function appCell(u, a) {
-  if (a.core) {
-    return `<div class="ua" style="--c:${a.color}">
-      <div class="ua-head"><span class="dot"></span><span class="n">${esc(a.name)}</span></div>
-      <div class="ua-line"><span>${(u.file_count || 0).toLocaleString()} files · ${formatBytes(u.used_bytes)}</span></div>
-    </div>`;
-  }
-  const x = u.apps[a.id];
-  return `<div class="ua" style="--c:${a.color}">
-    <div class="ua-head"><span class="dot"></span><span class="n">${esc(a.name)}</span></div>
-    ${a.quota ? `<div class="ua-line"><span class="num">${formatBytes(x.used_bytes || 0)}</span></div>` : ''}
-    <div class="ua-line"><span>${esc(x.summary || (a.quota ? 'Nothing stored yet' : 'Keeps no files'))}</span></div>
   </div>`;
 }
 
@@ -66,7 +46,7 @@ function usersHtml(d) {
         <p class="name">${esc(u.username)}${u.role === 'admin' ? '<span class="chip chip-accent">Admin</span>' : ''}${self ? '<span class="chip">You</span>' : ''}</p>
         <small>${seen ? `Signed in ${esc(seen)}` : 'Never signed in'}${u.created_at ? ` · since ${esc(new Date(u.created_at.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { year: 'numeric', month: 'short' }))}` : ''}</small>
       </div></div>
-      <div class="user-apps">${spaceCell(u, d.apps)}${d.apps.map((a) => appCell(u, a)).join('')}</div>
+      <div class="user-apps">${spaceCell(u)}</div>
       <div class="row-actions">
         <button class="icon-btn" data-act="rename" data-id="${esc(u.id)}" title="Rename" aria-label="Rename ${esc(u.username)}">${icon('pencil')}</button>
         <button class="icon-btn" data-act="password" data-id="${esc(u.id)}" title="Set a new password" aria-label="Set a new password for ${esc(u.username)}">${icon('key')}</button>

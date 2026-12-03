@@ -2,6 +2,16 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 9.0.0 (2026-12-03)
+
+### Changed
+- **Server settings belong to AkulavBox**, not Trove: it's its own page at `/settings`, with four tabs: **Dashboard** (the server, the link downloader, accounts), **Storage** (the disk and the storage check), **Backup & restore** (now a tab of its own: download, schedule and restore a full backup) and **Activity** (the log). Old links to Trove's `#/admin/…` land on it.
+- **Your profile belongs to AkulavBox** too: `/profile`, for every app, with your picture, username, password, recent sign-ins, "sign out other devices", your storage and the theme. Trove keeps only what is Trove's in **Trove settings** (`/box/#/settings`): link download cookies, the XXX section and the background animation.
+- **The Admin console shows each account's storage as one figure**, not split by app, and the totals at the top as one "Stored" tile.
+
+### Removed
+- **Updates from GitHub.** The Updates panel, its routes (`/api/admin/updates`, `/apply`, `/rollback`) and `UPDATES`, `UPDATE_REPO`, `UPDATE_BRANCH` and `GITHUB_TOKEN` in `.env` are gone. Upgrade by updating the code and restarting (see the README). A `data/updates/` folder left by an earlier update can be deleted.
+
 ## 8.0.0 (2026-12-03)
 
 ### Removed

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Server settings · AkulavBox</title>
+  <meta name="referrer" content="same-origin">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <meta name="theme-color" content="#0A0C11">
+  <script src="/hub/theme.js"></script>
+  <script src="/hub/account.js" defer></script>
+  <link rel="preload" href="/hub/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/hub/fonts/fonts.css">
+  <link rel="stylesheet" href="/hub/hub.css">
+  <link rel="modulepreload" href="/hub/common.js">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/" id="lockup" aria-label="AkulavBox, all apps"></a>
+      <span class="chip chip-accent" id="chip"></span>
+      <span class="spacer"></span>
+      <div id="account" style="display:flex;align-items:center;gap:4px"></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="boot" class="boot">Loading…</div>
+    <div id="page" hidden>
+      <div class="page-head">
+        <div style="flex:1;min-width:220px">
+          <h1>Server settings</h1>
+          <p class="muted" id="summary"></p>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Sections">
+          <button role="tab" aria-selected="true" data-tab="dashboard">Dashboard</button>
+          <button role="tab" aria-selected="false" data-tab="storage">Storage</button>
+          <button role="tab" aria-selected="false" data-tab="backups">Backup &amp; restore</button>
+          <button role="tab" aria-selected="false" data-tab="activity">Activity</button>
+        </div>
+        <button class="btn" id="refresh"></button>
+      </div>
+
+      <div class="tab-panel" data-panel="dashboard" id="dashboard"></div>
+      <div class="tab-panel" data-panel="storage" id="storage" hidden></div>
+      <div class="tab-panel" data-panel="backups" id="backups" hidden></div>
+      <div class="tab-panel" data-panel="activity" id="activity" hidden></div>
+    </div>
+    <footer class="footer" id="footer"></footer>
+  </main>
+  <script type="module" src="/hub/settings.js"></script>
+</body>
+</html>

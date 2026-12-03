@@ -48,7 +48,7 @@ export default {
           <div class="flex-1 min-w-0">
             <p class="truncate text-[13.5px] font-medium" :title="j.title || j.url">{{ j.title || hostOf(j.url) }}</p>
             <p v-if="j.status === 'error'" class="text-[12px] text-danger" :class="needsCookies(j) ? 'line-clamp-2' : 'truncate'" :title="j.error">{{ j.error }}
-              <a v-if="needsCookies(j)" href="#/profile/cookies" class="ml-1 font-medium text-accent hover:underline whitespace-nowrap">Add cookies</a></p>
+              <a v-if="needsCookies(j)" href="#/settings/cookies" class="ml-1 font-medium text-accent hover:underline whitespace-nowrap">Add cookies</a></p>
             <p v-else class="text-[12px] text-faint truncate">{{ j.creator ? 'by ' + j.creator : hostOf(j.url) }}<template v-if="isConversion(j) && j.creator"> · {{ hostOf(j.url) }}</template><template v-if="j.error && (j.status === 'done' || active(j))"> · <span :class="active(j) ? 'text-accent' : ''">{{ j.error }}</span></template></p>
             <div v-if="active(j)" class="meter mt-1.5" style="height:3px"><span :style="{ width: Math.round((j.progress || 0) * 100) + '%' }"></span></div>
           </div>
@@ -98,7 +98,7 @@ export default {
     });
     const isConversion = (j) => j.url.startsWith('akulavbox:');
     const hostOf = (u) => { if (u.startsWith('akulavbox:trim/')) return 'trim of your video'; if (u.startsWith('akulavbox:av1/')) return 'conversion to AV1'; if (u.startsWith('akulavbox:')) return 'from your video'; try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
-    const needsCookies = (j) => /Profile → Link downloads/.test(j.error || '');
+    const needsCookies = (j) => /Trove settings → Link downloads/.test(j.error || '');
     const label = (j) => {
       if (j.status === 'downloading') {
         const pct = Math.round((j.progress || 0) * 100);

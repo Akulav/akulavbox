@@ -19,7 +19,7 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   ok(/HttpOnly/i.test(setCookie) && /SameSite=Lax/i.test(setCookie) && /Path=\//.test(setCookie), 'signing in also sets the shared HttpOnly cookie', setCookie);
   const jar = cookieFrom(login);
 
-  for (const [p, what] of [['/', 'the app launcher'], ['/login', 'the sign-in page'], ['/admin', 'the Admin console page'], ['/connect', 'the AI connectors page'], ['/box/', 'Trove at /box/']]) {
+  for (const [p, what] of [['/', 'the app launcher'], ['/login', 'the sign-in page'], ['/admin', 'the Admin console page'], ['/settings', 'the Server settings page'], ['/profile', 'the Profile page'], ['/connect', 'the AI connectors page'], ['/box/', 'Trove at /box/']]) {
     const r = await get(p);
     ok(r.status === 200 && /text\/html/.test(r.headers.get('content-type') || ''), `serves ${what}`, String(r.status));
   }

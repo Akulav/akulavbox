@@ -14,11 +14,8 @@ const LIBS = {
   JSZip: [['/hub/lib/jszip.min.js', 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG']],
   ePub: [['/hub/lib/epub.min.js', 'sha384-ZqmkDa/1AGF4SKdSmXgEG+3G+Gsb6yNqUSq2Mqp0jDf1GWk+UY5eNbEd7hgwiywI']],
   pdfjsLib: [['/hub/lib/pdf.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e']],
-  // the photo editor in Profile (it used to block every page load of Trove)
-  Cropper: [['/hub/lib/cropper.min.js', 'sha384-jzwsV9ieM/KUDMeo+d8dc+jm0GEl7ywPNwg10alB5BodVuC/Kx9RpEnyrl2Om9zH']],
 };
 const STYLES = {
-  Cropper: ['/hub/lib/cropper.min.css', 'sha384-AMJcAgMUmNt1Zo4ranquGLeT5m7yOrVbtNsNk0oZohvxqKk6RRzXHqlEaS9gFXR7'],
 };
 const PDF_WORKER = '/hub/lib/pdf.worker.min.js';
 

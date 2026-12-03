@@ -12,6 +12,17 @@ const { LATEST } = require('../core/migrations');
 // Admin → Backup and restore: full backups (export, scheduled ones, restore staged for the next start)
 
 module.exports = async function (fastify) {
+  fastify.addHook('onReady', async () => { schedule.start(); });
+
+  // Restart so a staged restore is applied. Needs a service manager (systemd, pm2, Docker) to start
+  // the process again; the page says so before offering it.
+  fastify.post('/api/admin/restart', { preHandler: verifyAdmin }, async (request) => {
+    activity.log(request, 'admin.server_restart');
+    // after the answer is sent; server.js closes the database first (plain exit when run without it)
+    setTimeout(() => { if (!process.emit('akulavbox:restart')) process.exit(0); }, 300).unref();
+    return { success: true };
+  });
+
   // --- Full backup and restore ---
   fastify.get('/api/admin/backup', { preHandler: verifyAdmin }, async () => ({
     estimate: backup.estimate(db), import: { ...backup.state, staging: backup.stagingBy(), pending: backup.pending() }, restored: db.restored || null,

@@ -29,7 +29,7 @@ export const SettingsView = {
             <div class="panel-head"><h2>Cont</h2></div>
             <p>Sunteți autentificat ca <strong>{{ me.username }}</strong>. Contul AkulavBox deschide toate aplicațiile de pe acest server.</p>
             <p class="muted small">Parola și deconectarea de pe alte dispozitive se schimbă în profilul contului.</p>
-            <div class="panel-foot"><a class="btn" href="/box/#/profile">Deschide profilul</a></div>
+            <div class="panel-foot"><a class="btn" href="/profile">Deschide profilul</a></div>
           </div>
           <div v-if="me.quota_bytes" class="card panel">
             <div class="panel-head"><h2>Spațiu de stocare</h2></div>

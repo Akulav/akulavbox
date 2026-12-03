@@ -21,7 +21,7 @@ A home for four apps that share **one account and one storage space**: Trove (en
 
 ### [⬇ Download the latest release](https://github.com/Akulav/akulavbox/archive/refs/heads/main.zip)
 
-<sub>AkulavBox releases straight from `main` and updates itself from there (Admin → Updates).</sub>
+<sub>AkulavBox releases straight from `main`.</sub>
 
 </div>
 
@@ -40,7 +40,8 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 
 - **One account, one sign-in.** Accounts live in AkulavBox's database. Signing in, out, changing a password, or "sign out everywhere" applies to every app at once.
 - **The Admin console** (`/admin`, admins only) manages accounts for all apps: create and delete them, reset passwords, change roles, sign people out, and set the size of each account's storage. Every account can use every app; its storage is the only limit.
-- **Server settings** (admins, from the account menu): a Dashboard (the server, updates), Storage (the disk, the storage check, backups) and the Activity log.
+- **Your profile** (`/profile`, from the account menu): picture, username, password, recent sign-ins, your storage and the theme, for every app.
+- **Server settings** (`/settings`, admins, from the account menu): a Dashboard (the server, the link downloader), Storage (the disk and the storage check), Backup & restore, and the Activity log.
 - **One storage space per account.** What Trove and e-Management store all counts towards it, like a Google account's storage.
 - **AI connectors** (`/connect`): let Claude (on the web, desktop or phone, through its custom connectors) or Claude Code and any other MCP client read your apps and, if you allow it per app, change them. Tokens or a one-click OAuth sign-in; every app is covered.
 - **Each app keeps its data in its own folder** of the data folder, and full backups carry all of them.
@@ -60,8 +61,8 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Budget** (Florin) | Transactions in 30+ currencies converted at stored rates, monthly budgets per category, a dashboard, analytics charts and CSV export |
 | **To-dos** (Tick) | Lists, tags, checklists, priorities, due dates and times, repeats, a quick-add line that understands "call mum tomorrow at 5pm #family !high every week", what you finished kept in sight in the board's Done column |
 | **AI connector** | An MCP server at `/mcp` with tools across every app (read, and with permission write), OAuth 2.1 with PKCE so Claude connects with just the address, revocable per-app tokens, and the same tools over plain HTTP |
-| **Accounts** | The Admin console: one storage space per account for every app, what each account stores in each app, roles, password resets and "sign out everywhere" |
-| **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, a **storage check**, and **one-click updates** from GitHub |
+| **Accounts** | The Admin console: one storage space per account for every app, roles, password resets and "sign out everywhere" |
+| **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, and a **storage check** |
 | **Security** | Revocable sessions, sign-in rate limiting, timing-safe login, tokens kept out of logs and `Referer` headers, a sandbox for uploaded HTML and SVG, a strict Content-Security-Policy on every page (scripts only from the server, inline ones by hash), HSTS over HTTPS, and CSRF protection in every app |
 | **Polish** | Light, dark, and system themes, keyboard shortcuts (press `?` in Trove), installable as an app, offline and update banners |
 
@@ -119,10 +120,7 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `DOWNLOAD_STALL_SECONDS` | `180` | A download that receives nothing for this long is stopped and retried |
 | `DOWNLOAD_PLAYLIST_MAX` | `200` | Most entries taken from one playlist or channel link |
 | `DOWNLOAD_PROXY` | | Send link downloads through a proxy (`http://…` or `socks5://…`) |
-| `UPDATES` | on | `off` turns update checks and one-click updates from GitHub off |
-| `UPDATE_REPO` / `UPDATE_BRANCH` | `Akulav/akulavbox` / `main` | Where Admin → Updates looks |
-| `GITHUB_TOKEN` | | Only needed to update from a private fork |
-| `BACKUP_PASSPHRASE` | | Passphrase for scheduled backups. When set, the one in Admin is ignored and none is stored |
+| `BACKUP_PASSPHRASE` | | Passphrase for scheduled backups. When set, the one in Server settings is ignored and none is stored |
 | `ACTIVITY_DAYS` | `180` | How long the activity log keeps entries |
 | `CORS_ORIGIN` | | Other websites allowed to call Trove's API from a browser (default: none; the AI connector's endpoints are open to any origin, with a token) |
 
@@ -130,9 +128,7 @@ The server refuses to start if `MASTER_KEY` or `JWT_SECRET` is missing or invali
 
 ## ⬆️ Upgrading
 
-The easy way: **Server settings → Dashboard → Updates → Update**, then **Restart now**. AkulavBox downloads the new version from GitHub, installs dependencies if they changed, and can roll back. Restarting by itself needs a service manager (systemd, pm2, Docker…); otherwise start it again yourself.
-
-By hand, upgrade in place. Your existing data keeps working:
+Upgrade in place. Your existing data keeps working:
 
 1. Stop the server, update the code, and run `npm install`.
 2. Start it. Pending database migrations run automatically, and **the database is snapshotted to `data/backups/` first**.
@@ -193,10 +189,9 @@ data/
   cache/                        the pages' compiled stylesheets (safe to delete, made again on demand)
   tools/                        yt-dlp and ffmpeg, installed automatically (safe to delete)
   backups/                      database snapshots taken before upgrades, and data replaced by a restore
-  updates/                      code replaced by an update (for rollback)
 ```
 
-**Full backups:** Trove → Admin → Backup and restore downloads one `.akbx` file with everything (all accounts and the data of every app), protected by a passphrase you choose. It carries the encryption key inside, so it restores on any AkulavBox server. Restore it from the same panel; it is checked first and swapped in at the next restart. From the command line:
+**Full backups:** Server settings → Backup & restore downloads one `.akbx` file with everything (all accounts and the data of every app), protected by a passphrase you choose. It carries the encryption key inside, so it restores on any AkulavBox server. Restore it from the same panel; it is checked first and swapped in at the next restart. From the command line:
 
 ```bash
 AKB_PASSPHRASE='your passphrase' node scripts/backup.js export backup.akbx

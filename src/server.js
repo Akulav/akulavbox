@@ -111,7 +111,6 @@ fastify.register(require('./modules/auth'));
 fastify.register(require('./modules/hub'));
 fastify.register(require('./modules/admin'));
 fastify.register(require('./modules/backups'));
-fastify.register(require('./modules/updates'));
 fastify.register(require('./modules/console'));
 fastify.register(require('./modules/connector'));
 fastify.register(require('./modules/user'));

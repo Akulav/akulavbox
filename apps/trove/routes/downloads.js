@@ -21,7 +21,7 @@ module.exports = async function (fastify) {
     if (!s.enabled) return reply.code(403).send({ error: 'Link downloads are turned off on this server.' });
     const urls = String(request.body?.url || '').split(/\s+/).map(x => x.trim()).filter(Boolean).slice(0, 50);
     const kind = Object.hasOwn(dl.KINDS, request.body?.kind) ? request.body.kind : 'video';
-    if (kind === 'xxx' && !lib.showsXxx(request.user.id)) return reply.code(403).send({ error: 'The XXX section is turned off. Turn it on in Profile.' });
+    if (kind === 'xxx' && !lib.showsXxx(request.user.id)) return reply.code(403).send({ error: 'The XXX section is turned off. Turn it on in Trove settings.' });
     if (!urls.length) return reply.code(400).send({ error: 'Paste a link first.' });
     const internal = urls.filter(u => dl.isInternal(u));
     const links = urls.filter(u => !dl.isInternal(u));

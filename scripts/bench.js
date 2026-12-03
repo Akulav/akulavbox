@@ -27,7 +27,7 @@ const env = {
   ...process.env,
   STORAGE_DIR: tmp, PORT: String(port), HOST: '127.0.0.1', LOG_LEVEL: 'error',
   MASTER_KEY: crypto.randomBytes(16).toString('hex'), JWT_SECRET: crypto.randomBytes(32).toString('hex'),
-  DISK_RESERVE_MB: '0', AUTO_INSTALL_TOOLS: '0', UPDATES: 'off',
+  DISK_RESERVE_MB: '0', AUTO_INSTALL_TOOLS: '0',
   YTDLP_PATH: path.join(__dirname, 'test', 'fake-yt-dlp.js'), FFMPEG_PATH: path.join(__dirname, 'test', 'fake-ffmpeg.js'),
 };
 

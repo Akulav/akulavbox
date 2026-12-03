@@ -4,8 +4,7 @@ import { BrandLockup, MadeBy } from './components/Brand.js';
 import { UiHost, UploadTray, PlayerBar, Avatar } from './components/Shell.js';
 import FileManager from './pages/FileManager.js';
 import Trash from './pages/Trash.js';
-import AdminPanel from './pages/AdminPanel.js';
-import Profile from './pages/Profile.js';
+import TroveSettings from './pages/Settings.js';
 import CustomAlbums from './pages/CustomAlbums.js';
 import Music from './pages/MusicApp.js';
 import MediaLibrary from './pages/MediaLibrary.js';
@@ -20,23 +19,25 @@ const TABS = [
   { id: 'videos', label: 'Videos', icon: 'film', key: 'v' },
   { id: 'music', label: 'Music', icon: 'music', key: 'm' },
   { id: 'books', label: 'Books', icon: 'file-text', key: 'b' },
-  // opt-in (Profile → Sections): the sixth slot of the phone's bottom bar
+  // opt-in (Trove settings → Sections): the sixth slot of the phone's bottom bar
   { id: 'xxx', label: 'XXX', icon: 'flame', key: 'x', optIn: true },
   { id: 'trash', label: 'Trash', icon: 'trash', key: 't', secondary: true },
-  { id: 'profile', label: 'Profile', icon: 'user', secondary: true, key: 'u' },
-  { id: 'admin', label: 'Server settings', icon: 'settings', admin: true, secondary: true, key: 'a' },
+  { id: 'settings', label: 'Trove settings', icon: 'settings', secondary: true, key: 'u' },
 ];
 
 const SHORTCUTS = [
-  ['Anywhere', [['/', 'Search this page'], ['?', 'Show these shortcuts'], ['G then F / P / V / M / B', 'Go to Files, Photos, Videos, Music, Books'], ['G then T / U', 'Go to Trash, Profile'], ['Esc', 'Close a dialog or clear the selection']]],
+  ['Anywhere', [['/', 'Search this page'], ['?', 'Show these shortcuts'], ['G then F / P / V / M / B', 'Go to Files, Photos, Videos, Music, Books'], ['G then T / U', 'Go to Trash, Trove settings'], ['Esc', 'Close a dialog or clear the selection']]],
   ['Files', [['Ctrl + A', 'Select everything'], ['Delete', 'Move the selection to the trash'], ['F2', 'Rename the selected item'], ['Shift + click', 'Select a range']]],
   ['Viewer', [['← / →', 'Previous / next file'], ['+ / − / 0', 'Zoom in, out, reset'], ['Space', 'Slideshow, or play and pause'], ['F', 'Full screen'], ['I', 'Details panel'], ['Ctrl + S', 'Save while editing']]],
 ];
 
 // names people (and other apps' links) use for a section
-const ALIASES = { photos: 'albums', home: 'files', settings: 'profile' };
+const ALIASES = { photos: 'albums', home: 'files' };
+// Profile and Server settings moved to AkulavBox (/profile, /settings): old links land there
+const MOVED = { profile: () => '/profile', admin: (p) => '/settings' + (p[1] ? '#' + p[1] : '') };
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (MOVED[parts[0]]) { location.replace(MOVED[parts[0]](parts)); return { tab: 'files', arg: null, args: [] }; }
   if (ALIASES[parts[0]]) parts[0] = ALIASES[parts[0]];
   const tab = TABS.some(t => t.id === parts[0]) ? parts[0] : 'files';
   const args = parts.slice(1).map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
@@ -44,7 +45,7 @@ function parseHash() {
 }
 
 createApp({
-  components: { Icon, BrandLockup, MadeBy, UiHost, UploadTray, PlayerBar, Avatar, MediaLibrary, FileManager, Trash, CustomAlbums, Profile, AdminPanel, Music },
+  components: { Icon, BrandLockup, MadeBy, UiHost, UploadTray, PlayerBar, Avatar, MediaLibrary, FileManager, Trash, CustomAlbums, TroveSettings, Music },
   template: /*html*/`
     <UiHost />
 
@@ -78,15 +79,12 @@ createApp({
               <Icon name="trash" :size="18" />
               <span v-if="account.trash_bytes" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
             </a>
-            <a v-if="session.role === 'admin'" href="#/admin" class="icon-btn relative" :class="{ active: route.tab === 'admin' }" title="Server settings" aria-label="Server settings">
-              <Icon name="settings" :size="18" />
-              <span v-if="newRelease" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-info"></span>
-            </a>
+            <a v-if="session.role === 'admin'" href="/settings" class="icon-btn" title="Server settings" aria-label="Server settings"><Icon name="server" :size="18" /></a>
             <button class="icon-btn" @click="toggleTheme" :title="theme === 'dark' ? 'Light theme' : 'Dark theme'" :aria-label="theme === 'dark' ? 'Light theme' : 'Dark theme'"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" /></button>
 
             <!-- account menu -->
             <div class="relative ml-1.5">
-              <button class="avatar-ring" :class="{ warn: usedPct >= 90, on: route.tab === 'profile' }" :style="{ '--p': usedPct }" @click="userMenu = !userMenu"
+              <button class="avatar-ring" :class="{ warn: usedPct >= 90, on: route.tab === 'settings' }" :style="{ '--p': usedPct }" @click="userMenu = !userMenu"
                       :aria-expanded="userMenu" aria-haspopup="menu" :title="(account.username || session.username) + ' · ' + usedPct + '% of storage used'">
                 <Avatar :name="(account.username || session.username)" :src="account.profile_image" :size="30" />
                 <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-surface" :class="online ? 'bg-ok' : 'bg-danger'"></span>
@@ -107,16 +105,18 @@ createApp({
                       <p class="text-xs text-muted"><span class="capitalize">{{ session.role }}</span> · {{ online ? 'online' : 'offline' }}</p>
                     </div>
                   </div>
-                  <a v-if="account.loaded" href="#/profile" class="block px-4 py-3 border-b border-line hover:bg-elevated/60">
+                  <a v-if="account.loaded" href="/profile" class="block px-4 py-3 border-b border-line hover:bg-elevated/60">
                     <div class="flex justify-between text-[12.5px] mb-1.5"><span class="text-muted flex items-center gap-1.5"><Icon name="hard-drive" :size="13" />Storage</span><span class="tabular-nums">{{ usedPct }}%</span></div>
                     <div class="meter still" :class="{ warn: usedPct >= 90 }"><span :style="{ width: usedPct + '%' }"></span></div>
                     <p class="text-faint text-xs mt-1.5 tabular-nums">{{ formatBytes(account.used_bytes) }} of {{ formatBytes(account.quota_bytes) }}, shared by all your apps</p>
                   </a>
                   <div class="p-1">
-                    <a href="#/profile" class="menu-item"><Icon name="user" :size="16" />Profile & settings</a>
+                    <a href="/profile" class="menu-item"><Icon name="user" :size="16" />Profile & password</a>
+                    <a href="#/settings" class="menu-item"><Icon name="settings" :size="16" />Trove settings</a>
                     <a href="/" class="menu-item"><Icon name="grid" :size="16" />All apps</a>
                     <a href="/connect" class="menu-item"><Icon name="plug" :size="16" />AI connectors</a>
                     <a v-if="session.role === 'admin'" href="/admin" class="menu-item"><Icon name="shield" :size="16" />Admin console</a>
+                    <a v-if="session.role === 'admin'" href="/settings" class="menu-item"><Icon name="server" :size="16" />Server settings</a>
                     <button class="menu-item hidden md:flex" @click="showKeys = true"><Icon name="keyboard" :size="16" />Keyboard shortcuts<span class="kbd ml-auto">?</span></button>
                     <div class="menu-sep"></div>
                     <button class="menu-item" @click="logout"><Icon name="logout" :size="16" />Sign out</button>
@@ -149,8 +149,7 @@ createApp({
             <MediaLibrary v-else-if="route.tab === 'books'" key="books" kind="books" :args="route.args" />
             <MediaLibrary v-else-if="route.tab === 'xxx' && account.show_xxx" key="xxx" kind="xxx" :args="route.args" />
             <Music v-else-if="route.tab === 'music'" key="music" />
-            <Profile v-else-if="route.tab === 'profile'" key="profile" />
-            <AdminPanel v-else-if="route.tab === 'admin' && session.role === 'admin'" key="admin" :section="route.arg || ''" />
+            <TroveSettings v-else-if="route.tab === 'settings'" key="settings" />
           </Transition>
         </div>
         <footer class="hidden md:flex w-full max-w-[1500px] mx-auto mt-auto px-8 pb-6 pt-2 items-center justify-between">
@@ -257,9 +256,9 @@ createApp({
       clearInterval(versionTimer);
     });
 
-    const visibleTabs = computed(() => TABS.filter(t => (!t.admin || session.role === 'admin') && (!t.optIn || account.show_xxx)));
+    const visibleTabs = computed(() => TABS.filter(t => !t.optIn || account.show_xxx));
     const mainTabs = computed(() => visibleTabs.value.filter(t => !t.secondary));
-    // the phone bar has the same sections (Trash, Profile and Admin sit in the top bar and the account menu)
+    // the phone bar has the same sections (Trash and Trove settings sit in the top bar and the account menu)
     const mobileTabs = mainTabs;
     // a turned-off section (or one turned off on another device) falls back to Files
     watch(() => [route.tab, account.loaded, account.show_xxx], () => {
@@ -281,21 +280,11 @@ createApp({
       document.title = t ? `${t.label} · Trove` : 'Trove';
     }, { immediate: true });
 
-    // admins hear about new versions on GitHub (the server checks every few hours)
-    const newRelease = ref(null);
-    const checkRelease = () => {
-      if (session.role !== 'admin') { newRelease.value = null; return; }
-      api('/api/admin/updates').then(u => { newRelease.value = u.available && !u.ready ? u.latest.version : null; }).catch(() => {});
-    };
-    watch(() => session.role, checkRelease, { immediate: true });
-    watch(() => route.tab, (t, old) => { if (old === 'admin') checkRelease(); });
-
     const banners = computed(() => {
       const out = [];
       if (!online.value) out.push({ id: 'offline', icon: 'alert', cls: 'border-danger/40 bg-danger/[0.07]', text: 'You’re offline. Changes and uploads continue when the connection comes back.' });
       if (appInfo.updateAvailable) out.push({ id: 'update', icon: 'rotate', cls: 'border-info/40 bg-info/[0.07]', text: `AkulavBox was updated to v${appInfo.version}. Reload to get the new version.`, action: { label: 'Reload', run: () => location.reload() } });
-      if (newRelease.value && session.role === 'admin' && route.tab !== 'admin') out.push({ id: 'release', icon: 'download', cls: 'border-info/40 bg-info/[0.07]', text: `AkulavBox ${newRelease.value} is available on GitHub.`, action: { label: 'See update', run: () => { location.hash = '#/admin/updates'; } } });
-      if (session.weakPassword && route.tab !== 'profile') out.push({ id: 'weak', icon: 'key', cls: 'border-accent/40 bg-accent/[0.07]', text: 'Your password is easy to guess. Change it to keep your files safe.', action: { label: 'Change password', run: () => { location.hash = '#/profile'; } } });
+      if (session.weakPassword) out.push({ id: 'weak', icon: 'key', cls: 'border-accent/40 bg-accent/[0.07]', text: 'Your password is easy to guess. Change it to keep your files safe.', action: { label: 'Change password', run: () => { location.href = '/profile'; } } });
       if (account.loaded && usedPct.value >= 95) out.push({ id: 'full', icon: 'hard-drive', cls: 'border-danger/40 bg-danger/[0.07]', text: `Your storage is ${usedPct.value}% full. Empty the trash or delete files to make room.`, action: account.trash_bytes ? { label: 'Open trash', run: () => { location.hash = '#/trash'; } } : null });
       return out;
     });
@@ -335,6 +324,6 @@ createApp({
     }, { immediate: true });
 
     return { otherApps, APP_ICONS, session, route, logout, theme, toggleTheme, visibleTabs, mobileTabs,
-      account, usedPct, formatBytes, player, goFolder, showTop, toTop, online, appInfo, banners, showKeys, shortcuts: SHORTCUTS, mainTabs, userMenu, newRelease };
+      account, usedPct, formatBytes, player, goFolder, showTop, toTop, online, appInfo, banners, showKeys, shortcuts: SHORTCUTS, mainTabs, userMenu };
   },
 }).mount('#app');

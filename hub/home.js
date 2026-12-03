@@ -44,7 +44,7 @@ async function main() {
   try { weak = localStorage.getItem('akulavWeak') === '1'; } catch (e) { /* private mode */ }
   if (weak) {
     $('weak').hidden = false;
-    $('weak').innerHTML = `${icon('key')}<span style="flex:1">Your password is easy to guess, and it opens every app.</span><a class="btn btn-sm" href="/box/#/profile">Change it</a>`;
+    $('weak').innerHTML = `${icon('key')}<span style="flex:1">Your password is easy to guess, and it opens every app.</span><a class="btn btn-sm" href="/profile">Change it</a>`;
   }
 
   $('space').innerHTML = spaceHtml(data.space);
