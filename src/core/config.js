@@ -66,7 +66,6 @@ const config = {
   // Storage is one space per account (users.quota_bytes) shared by every app. This optionally gives
   // e-Management a default limit of its own inside it (null: none; the Admin console changes it,
   // per account too).
-  documentsQuotaBytes: Number(process.env.DOCUMENTS_QUOTA_MB) > 0 ? Math.floor(Number(process.env.DOCUMENTS_QUOTA_MB) * 1024 * 1024) : null,
   // public address of the server, e.g. https://cloud.example.com (share links)
   publicUrl: String(process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
   // other origins allowed to call the API from a browser (none by default)

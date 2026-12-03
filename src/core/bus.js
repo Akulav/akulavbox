@@ -9,7 +9,6 @@
 // Events (keep this list current):
 //   storage.changed   { userId, app }   an app stored or removed files: its usage is read again
 //   account.deleted   { userId }        after every app removed the account's data (apps.deleteUser)
-//   access.changed    { userId, app, enabled }   an admin turned an app on or off for an account
 const listeners = new Map(); // event -> Set<fn>
 
 function on(event, fn) {

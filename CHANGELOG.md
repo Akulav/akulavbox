@@ -2,6 +2,20 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 8.0.0 (2026-12-03)
+
+### Removed
+- **Per-account app access.** Every account can use every app (Trove, e-Management, Florin, Tick); the only limit is the account's storage. The app switches, per-app limits and "defaults for new accounts" are gone from the Admin console, along with their routes (`PATCH /api/admin/users/:id/apps/:app`, `PUT /api/admin/apps/defaults`). Apps you had turned off for an account are on again. `DOCUMENTS_QUOTA_MB` in `.env` is ignored. A database step drops the `user_apps` table.
+- **The site icon check for password managers** (Admin console, `GET /api/admin/site-icon`).
+- Old code: Trove's "Tidy uploads" button in Albums (`POST /api/albums/migrate`), which moved album photos left at the top of Files by very old versions; the upload path for clients that didn't send chunk offsets; and the account-management code left over in Trove's Admin page since accounts moved to the Admin console.
+
+### Added
+- **Server settings**, with tabs: **Dashboard** (the server, the link downloader, updates, accounts), **Storage** (the disk, the storage check, backups) and **Activity** (the log). It replaces Trove's Admin page (same address, `/box/#/admin`, and each tab has its own: `#/admin/storage`, `#/admin/activity`). Admins reach it from the account menu in every app and from the Admin console.
+
+### Security
+- **Link downloads can't be steered into the server's own network by a playlist.** Pasted links were checked, but the entries of a playlist or channel come from the site: one listing `http://127.0.0.1/…` or a LAN address was queued and fetched. Every link is now checked again just before it downloads, and such entries are skipped.
+- Profile pictures must be real base64 images (only the start of the data URL was checked).
+
 ## 7.2.0 (2026-12-03)
 
 ### Added

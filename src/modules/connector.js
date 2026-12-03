@@ -182,7 +182,7 @@ module.exports = async function (fastify) {
   });
 
   // ---------- the account's connectors (/connect) ----------
-  const appsFor = (user) => apps.APPS.map((a) => ({ id: a.id, name: a.name, color: a.color, tagline: a.short || a.tagline, enabled: apps.access(user.id, a.id).enabled && apps.status(a.id) === 'running', tools: tools.all().filter((x) => x.app === a.id).map((x) => ({ name: x.name, title: x.title, write: !!x.write, destructive: !!x.destructive })) }));
+  const appsFor = (user) => apps.APPS.map((a) => ({ id: a.id, name: a.name, color: a.color, tagline: a.short || a.tagline, enabled: apps.status(a.id) === 'running', tools: tools.all().filter((x) => x.app === a.id).map((x) => ({ name: x.name, title: x.title, write: !!x.write, destructive: !!x.destructive })) }));
   fastify.get('/api/connector/tokens', { preHandler: verifyUser }, async (request) => ({
     tokens: tokens.list(request.user.id),
     apps: appsFor(request.user),

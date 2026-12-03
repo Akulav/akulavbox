@@ -477,6 +477,11 @@ async function download(job, work) {
     .catch((e) => { throw explain(e, !!cookieFile); });
   const folderId = lib.ensureSystemFolder(ownerId, target.folder);
 
+  // Checked again here, not only when pasted: playlist entries come from the site, not the person,
+  // and a name may point somewhere else by now
+  const problem = await checkLink(job.url);
+  if (problem) throw new Error(problem);
+
   // 1. read the link's details (playlists only list their entries; a big channel can take a while)
   const info = JSON.parse(await yt(['-J', '--flat-playlist', '--', job.url], null, Math.max(STALL_MS, 5 * 60 * 1000)));
   if (info._type === 'playlist' || Array.isArray(info.entries)) {
@@ -488,7 +493,7 @@ async function download(job, work) {
     db.tx(() => {
       for (const e of entries) {
         const url = e.webpage_url || (/^https?:/.test(e.url || '') ? e.url : null) || (e.ie_key === 'Youtube' && e.id ? `https://www.youtube.com/watch?v=${e.id}` : null);
-        if (!url) continue;
+        if (!url || checkUrl(url)) continue; // a listing that points into the server's network is skipped
         const ie = e.ie_key || info.extractor_key || info.extractor;
         const known = e.id && ie && alreadyHave(ownerId, folderId, `${ie}:${e.id}`);
         // a flat listing rarely carries tags, but when it does they repair older downloads

@@ -89,7 +89,7 @@ function argsForLog(args) {
 const viaLabel = (t) => `AI connector “${t.name}”`;
 
 /** The apps whose changes a token may see in the log: those it may read */
-const readableApps = (t) => apps.APPS.filter((a) => t.scopes[a.id] && apps.access(t.user.id, a.id).enabled).map((a) => a.id);
+const readableApps = (t) => apps.APPS.filter((a) => t.scopes[a.id]).map((a) => a.id);
 
 // ---------- the account (always offered) ----------
 const ACCOUNT_TOOLS = [
@@ -102,7 +102,7 @@ const ACCOUNT_TOOLS = [
       return {
         account: { username: ctx.user.username, role: ctx.user.role },
         connector: ctx.name,
-        apps: apps.APPS.map((a) => ({ id: a.id, name: a.name, about: a.tagline, access: ctx.scopes[a.id] || 'none', on_for_account: apps.access(ctx.user.id, a.id).enabled && apps.status(a.id) === 'running' })),
+        apps: apps.APPS.map((a) => ({ id: a.id, name: a.name, about: a.tagline, access: ctx.scopes[a.id] || 'none', running: apps.status(a.id) === 'running' })),
         storage: space && { used_bytes: space.used_bytes, quota_bytes: space.quota_bytes, free_bytes: space.free_bytes, by_app: Object.fromEntries(space.apps.map((a) => [a.name, a.bytes])) },
       };
     },
@@ -150,7 +150,7 @@ function allowed(tool, { user, scopes }) {
   if (!tool.app) return true;
   const level = scopes[tool.app];
   if (!level || (tool.write && level !== 'write')) return false;
-  return apps.access(user.id, tool.app).enabled;
+  return apps.canUse(user.id, tool.app);
 }
 
 const forToken = (t) => all().filter((tool) => allowed(tool, t));
@@ -170,7 +170,7 @@ async function run(t, name, args) {
   if (!tool) throw new ToolError(`There is no tool called ${name}.`);
   if (!allowed(tool, t)) {
     const app = apps.byId.get(tool.app);
-    throw new ToolError(!t.scopes[tool.app] ? `This connector has no access to ${app.name}.` : tool.write && t.scopes[tool.app] !== 'write' ? `This connector may only read ${app.name}, not change it.` : `${app.name} is turned off for this account.`);
+    throw new ToolError(!t.scopes[tool.app] ? `This connector has no access to ${app.name}.` : tool.write && t.scopes[tool.app] !== 'write' ? `This connector may only read ${app.name}, not change it.` : `${app.name} isn’t available right now.`);
   }
   const via = viaLabel(t);
   const ctx = { user: t.user, scopes: t.scopes, name: t.name, call: (app, method, url, opts) => call(t.user, app, method, url, { ...opts, via }) };

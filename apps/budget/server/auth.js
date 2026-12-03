@@ -47,7 +47,7 @@ async function loadUser(req, reply) {
   req.noAccess = false;
   const s = session.userOf(req, reply);
   if (!s) return;
-  if (apps.access(s.user.id, 'budget').enabled) req.user = localUser(s.user);
+  if (apps.canUse(s.user.id, 'budget')) req.user = localUser(s.user);
   else req.noAccess = true;
 }
 

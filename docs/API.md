@@ -84,7 +84,7 @@ The other apps (`/docs`, `/budget`, `/tasks`) use the same sign-in through the H
 
 ## Albums
 `/api/collections` (GET, POST), `/api/collections/:id` (DELETE), `/:id/title`, `/:id/notes`, `/:id/favorite`, `/:id/cover` (PATCH), `/:id/download`, `/:colId/images`, `/:colId/albums` (GET, POST).
-`/api/albums/:id` (DELETE), `/:id/title`, `/:id/notes`, `/:id/favorite`, `/:id/cover` (PATCH), `/:id/images` (GET, POST `{ file_id }`), `/:id/images/bulk` and `/:id/images/remove` (POST `{ file_ids }`), `/:id/images/:fileId` (DELETE), `/:id/download`, `/api/albums/migrate` (POST).
+`/api/albums/:id` (DELETE), `/:id/title`, `/:id/notes`, `/:id/favorite`, `/:id/cover` (PATCH), `/:id/images` (GET, POST `{ file_id }`), `/:id/images/bulk` and `/:id/images/remove` (POST `{ file_ids }`), `/:id/images/:fileId` (DELETE), `/:id/download`.
 
 ## Music
 `/api/music/songs` (GET), `/api/music/playlists` (GET: with `song_count`, `total_duration`, `display_cover_id`; POST `{ title }`), `/api/music/playlists/:id` (DELETE), `/:id/title`, `/:id/favorite`, `/:id/cover` (PATCH), `/:id/songs` (GET, POST `{ file_id }`), `/:id/songs/bulk` and `/:id/songs/remove` (POST `{ file_ids }`), `/:id/order` (PUT `{ file_ids }`), `/:id/songs/:file_id` (DELETE), `/api/music/songs/:id/cover` (POST `{ cover_file_id }`).
@@ -112,7 +112,6 @@ The other apps (`/docs`, `/budget`, `/tasks`) use the same sign-in through the H
 | GET | `/api/admin/updates` | `{ enabled, repo, branch, current, latest: { version, sha, notes, node_ok }, available, mode, applying, step, error, ready, rollback }` (`?check=1` asks GitHub now) |
 | POST | `/api/admin/updates/apply` | Install the newest version in the background; it runs after a restart |
 | POST | `/api/admin/updates/rollback` | Put back the code from before the last update |
-| GET | `/api/admin/site-icon?bitwarden=1` | The site icon check: `{ address, ok, icon, steps: [{ ok, text }], bitwarden }`. Fetches the public address the way Bitwarden's icon service does; `bitwarden=1` also asks that service (sends the domain name to Bitwarden) |
 | POST | `/api/admin/restart` | Stops the server cleanly so a service manager restarts it (applies a staged restore) |
 
 ## e-Management (`/docs`)

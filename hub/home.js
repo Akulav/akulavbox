@@ -52,7 +52,7 @@ async function main() {
 
   $('apps').innerHTML = data.apps.map((a) => {
     const usage = a.stores_files && a.used_bytes != null
-      ? `<div class="row"><span class="muted">${formatBytes(a.used_bytes)} stored${a.limit_bytes ? ` · limit ${formatBytes(a.limit_bytes)}` : ''}</span></div>`
+      ? `<div class="row"><span class="muted">${formatBytes(a.used_bytes)} stored</span></div>`
       : '';
     const off = !a.available;
     return `<a class="panel app-card ${off ? 'off' : ''}" href="${off ? '#' : esc(a.path)}" style="--c:${esc(a.color)}" ${off ? 'aria-disabled="true"' : ''} data-app="${esc(a.id)}">

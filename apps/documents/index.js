@@ -56,10 +56,8 @@ function audit(req, action, details = '') {
 async function requireUser(req, reply) {
   const s = session.userOf(req, reply);
   if (!s) throw fail(401, 'Este necesară autentificarea.');
-  const acc = apps.access(s.user.id, 'documents');
-  if (!acc.enabled) throw fail(403, 'Administratorul nu v-a dat acces la e-Management.');
+  if (!apps.canUse(s.user.id, 'documents')) throw fail(401, 'Este necesară autentificarea.');
   req.user = { id: s.user.id, username: s.user.username, full_name: s.user.username, role: s.user.role };
-  req.quota = acc.quota_bytes;
   req.stores = stores.forUser(s.user.id);
   if (req.params.store !== undefined) {
     req.store = Object.hasOwn(req.stores, req.params.store) ? req.stores[req.params.store] : null;
@@ -117,7 +115,7 @@ module.exports = async function documents(app, opts) {
 
   const auth = { preHandler: requireUser };
   // Spațiul de stocare este al contului AkulavBox, comun tuturor aplicațiilor (quota_bytes, used_bytes);
-  // app_bytes este partea e-Management, limit_bytes o limită proprie (doar dacă a stabilit-o administratorul).
+  // app_bytes este partea e-Management.
   app.get('/api/me', auth, async (req) => {
     const space = apps.space(req.user.id, { fresh: 'documents' });
     return {
@@ -125,7 +123,6 @@ module.exports = async function documents(app, opts) {
       quota_bytes: space?.quota_bytes ?? null,
       used_bytes: space?.used_bytes ?? 0,
       app_bytes: space?.by_app.documents ?? stores.usage(req.user.id),
-      limit_bytes: req.quota,
       stores: Object.values(req.stores).map((s) => ({ key: s.key, label: s.label })),
     };
   });

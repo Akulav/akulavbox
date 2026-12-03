@@ -34,12 +34,6 @@ module.exports = async function (fastify) {
     const hash = await bcrypt.hash(String(password), 10);
     db.prepare("INSERT INTO users (id, username, password_hash, role, quota_bytes, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
       .run(id, username, hash, role, Number(quota) > 0 ? Math.floor(Number(quota)) : 5368709120);
-    // optional per-app choices from the Admin console: { documents: { enabled, quota_bytes }, … }
-    const choices = request.body?.apps && typeof request.body.apps === 'object' ? request.body.apps : {};
-    for (const [app, c] of Object.entries(choices)) {
-      if (!apps.byId.has(app) || apps.byId.get(app).core || !c || typeof c !== 'object') continue;
-      try { apps.setAccess(id, app, { enabled: c.enabled, quota_bytes: c.quota_bytes }); } catch (e) { /* invalid quota: the default applies */ }
-    }
     activity.log(request, 'admin.user_created', { target: username, detail: role === 'admin' ? 'Admin' : null });
     return { success: true, id, username };
   });

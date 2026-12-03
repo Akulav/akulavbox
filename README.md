@@ -39,7 +39,8 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Tick** | `/tasks/` | Simple to-dos with lists, tags, checklists, due dates and repeats, on a board |
 
 - **One account, one sign-in.** Accounts live in AkulavBox's database. Signing in, out, changing a password, or "sign out everywhere" applies to every app at once.
-- **The Admin console** (`/admin`, admins only) manages accounts for all apps: create and delete them, reset passwords, change roles, sign people out, turn each app on or off per account, set the size of each account's storage, optionally limit an app inside it, and choose the defaults for new accounts.
+- **The Admin console** (`/admin`, admins only) manages accounts for all apps: create and delete them, reset passwords, change roles, sign people out, and set the size of each account's storage. Every account can use every app; its storage is the only limit.
+- **Server settings** (admins, from the account menu): a Dashboard (the server, updates), Storage (the disk, the storage check, backups) and the Activity log.
 - **One storage space per account.** What Trove and e-Management store all counts towards it, like a Google account's storage.
 - **AI connectors** (`/connect`): let Claude (on the web, desktop or phone, through its custom connectors) or Claude Code and any other MCP client read your apps and, if you allow it per app, change them. Tokens or a one-click OAuth sign-in; every app is covered.
 - **Each app keeps its data in its own folder** of the data folder, and full backups carry all of them.
@@ -59,7 +60,7 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Budget** (Florin) | Transactions in 30+ currencies converted at stored rates, monthly budgets per category, a dashboard, analytics charts and CSV export |
 | **To-dos** (Tick) | Lists, tags, checklists, priorities, due dates and times, repeats, a quick-add line that understands "call mum tomorrow at 5pm #family !high every week", what you finished kept in sight in the board's Done column |
 | **AI connector** | An MCP server at `/mcp` with tools across every app (read, and with permission write), OAuth 2.1 with PKCE so Claude connects with just the address, revocable per-app tokens, and the same tools over plain HTTP |
-| **Accounts** | The Admin console: per-account access to each app, one storage space per account (with optional per-app limits inside it), what each account stores in each app, defaults for new accounts, roles, password resets and "sign out everywhere" |
+| **Accounts** | The Admin console: one storage space per account for every app, what each account stores in each app, roles, password resets and "sign out everywhere" |
 | **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, a **storage check**, and **one-click updates** from GitHub |
 | **Security** | Revocable sessions, sign-in rate limiting, timing-safe login, tokens kept out of logs and `Referer` headers, a sandbox for uploaded HTML and SVG, a strict Content-Security-Policy on every page (scripts only from the server, inline ones by hash), HSTS over HTTPS, and CSRF protection in every app |
 | **Polish** | Light, dark, and system themes, keyboard shortcuts (press `?` in Trove), installable as an app, offline and update banners |
@@ -103,7 +104,6 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `DATA_DIR` (or `STORAGE_DIR`) | `./data` | Where every app's database and files live. An older install with `./storage` and no `./data` keeps using it |
 | `PUBLIC_URL` | | The server's public address, e.g. `https://cloud.example.com`, for the AI connector |
 | `TRUST_PROXY` | off | Set to `1` behind a reverse proxy, so rate limiting sees real client IPs and cookies are marked `Secure` on HTTPS |
-| `DOCUMENTS_QUOTA_MB` | none | A default limit for e-Management inside each account's storage (change it in the Admin console) |
 | `TRASH_DAYS` | `30` | How long deleted items stay in Trove's trash |
 | `DISK_RESERVE_MB` | `512` | Uploads are refused when they would leave less free disk than this |
 | `TOKEN_TTL` | `7d` | Sign-in lifetime. Active sessions renew themselves daily |
@@ -130,13 +130,17 @@ The server refuses to start if `MASTER_KEY` or `JWT_SECRET` is missing or invali
 
 ## ⬆️ Upgrading
 
-The easy way: **Trove → Admin → Updates → Update**, then **Restart now**. AkulavBox downloads the new version from GitHub, installs dependencies if they changed, and can roll back. Restarting by itself needs a service manager (systemd, pm2, Docker…); otherwise start it again yourself.
+The easy way: **Server settings → Dashboard → Updates → Update**, then **Restart now**. AkulavBox downloads the new version from GitHub, installs dependencies if they changed, and can roll back. Restarting by itself needs a service manager (systemd, pm2, Docker…); otherwise start it again yourself.
 
 By hand, upgrade in place. Your existing data keeps working:
 
 1. Stop the server, update the code, and run `npm install`.
 2. Start it. Pending database migrations run automatically, and **the database is snapshotted to `data/backups/` first**.
 3. Encrypted files on disk use the same format as 1.x and are never rewritten.
+
+### Upgrading to 8.0
+
+8.0 removes per-account app access: **every account can use every app**, and the only limit is the account's storage. Apps you had turned off for an account are on again, and per-app limits (including `DOCUMENTS_QUOTA_MB` in `.env`, now ignored) are gone. A database step drops the `user_apps` table and the saved app defaults. The site icon check for password managers is removed too.
 
 ### Upgrading to 6.0
 

@@ -1,8 +1,7 @@
 import { api, session, toLogin, icon, lockup, esc, appTile, formatBytes, relative, avatar, accountMenu, madeBy, toast, dialog } from './common.js';
 
-// The Admin console: every account, its storage (one space for every app) and which apps it can use.
-// Accounts, passwords, roles and storage use the /api/admin/users routes; per-app access and
-// defaults use /api/admin/users/:id/apps/:app and /api/admin/apps/defaults (src/modules/console.js).
+// The Admin console: every account, its storage (one space for every app) and what it keeps in each
+// app. Accounts, passwords, roles and storage use the /api/admin/users routes (src/modules/admin.js).
 
 const $ = (id) => document.getElementById(id);
 const GB = 1024 ** 3;
@@ -44,17 +43,14 @@ function spaceCell(u, apps) {
 function appCell(u, a) {
   if (a.core) {
     return `<div class="ua" style="--c:${a.color}">
-      <div class="ua-head"><span class="dot"></span><span class="n">${esc(a.name)}</span><span class="chip">Always on</span></div>
+      <div class="ua-head"><span class="dot"></span><span class="n">${esc(a.name)}</span></div>
       <div class="ua-line"><span>${(u.file_count || 0).toLocaleString()} files · ${formatBytes(u.used_bytes)}</span></div>
     </div>`;
   }
   const x = u.apps[a.id];
-  return `<div class="ua ${x.enabled ? '' : 'off'}" style="--c:${a.color}">
-    <div class="ua-head"><span class="dot"></span><span class="n">${esc(a.name)}</span>
-      <label class="switch" title="${x.enabled ? 'Turn off' : 'Turn on'} ${esc(a.name)} for ${esc(u.username)}"><input type="checkbox" data-act="toggle" data-id="${esc(u.id)}" data-app="${a.id}" ${x.enabled ? 'checked' : ''} ${a.status === 'running' ? '' : 'disabled'} aria-label="${esc(a.name)} for ${esc(u.username)}"><span></span></label></div>
-    ${a.quota
-      ? `<div class="ua-line"><span class="num">${formatBytes(x.used_bytes || 0)}${x.quota_bytes ? ` · limit ${formatBytes(x.quota_bytes)}${x.custom_quota ? '' : ' <span class="faint">(default)</span>'}` : ''}</span><button data-act="app-quota" data-id="${esc(u.id)}" data-app="${a.id}">${x.quota_bytes ? 'Limit' : 'Add limit'}</button></div>`
-      : ''}
+  return `<div class="ua" style="--c:${a.color}">
+    <div class="ua-head"><span class="dot"></span><span class="n">${esc(a.name)}</span></div>
+    ${a.quota ? `<div class="ua-line"><span class="num">${formatBytes(x.used_bytes || 0)}</span></div>` : ''}
     <div class="ua-line"><span>${esc(x.summary || (a.quota ? 'Nothing stored yet' : 'Keeps no files'))}</span></div>
   </div>`;
 }
@@ -84,10 +80,8 @@ function usersHtml(d) {
 
 function appsHtml(d) {
   return d.apps.map((a) => {
-    const def = d.defaults[a.id];
     const t = a.totals || {};
     const status = a.status === 'running' ? '<span class="chip chip-ok">Running</span>' : `<span class="chip chip-danger">${a.status === 'failed' ? 'Not running' : 'Off'}</span>`;
-    const using = a.core ? d.users.length : d.users.filter((u) => u.apps[a.id]?.enabled).length;
     return `<div class="panel app-panel" style="--c:${a.color}">
       <div class="top">${appTile(a, true)}<div style="flex:1;min-width:0"><h3>${esc(a.name)}</h3><p class="muted" style="font-size:12.5px">${esc(a.tagline)}</p></div>${status}</div>
       ${a.problem ? `<p class="alert">${icon('alert')}<span>${esc(a.problem)}</span></p>` : ''}
@@ -95,15 +89,7 @@ function appsHtml(d) {
         <dt>Address</dt><dd><a href="${esc(a.path)}">${esc(a.path)}</a></dd>
         <dt>Data folder</dt><dd class="mono" style="font-size:12px">${esc(a.folder)}</dd>
         <dt>Stored</dt><dd>${a.id === 'budget' ? `${(t.items || 0).toLocaleString()} transactions · ${formatBytes(t.bytes || 0)} database` : `${formatBytes(t.bytes || 0)} · ${(t.items || 0).toLocaleString()} ${esc(t.label || 'items')}`}</dd>
-        <dt>Accounts</dt><dd>${using} of ${d.users.length} can use it</dd>
       </dl>
-      ${a.core
-        ? `<p class="faint" style="font-size:12px">Every account has ${esc(a.name)}. Storage is one space per account, shared by every app: set its size in the Accounts tab.</p>`
-        : `<form class="defaults" data-defaults="${a.id}">
-            <label style="display:flex;align-items:center;gap:8px;font-size:13px"><span class="switch"><input type="checkbox" name="enabled" ${def.enabled ? 'checked' : ''}><span></span></span>On for new accounts</label>
-            ${a.quota ? `<label style="display:flex;align-items:center;gap:8px;font-size:13px" title="A limit of its own inside each account's storage. Leave it empty for none.">Limit <input class="input" name="quota" type="number" min="0.1" step="0.1" value="${def.quota_bytes ? gb(def.quota_bytes) : ''}" placeholder="none" aria-label="Default limit in GB, empty for none"> GB</label>` : ''}
-            <button class="btn btn-sm">Save</button>
-          </form>`}
     </div>`;
   }).join('');
 }
@@ -135,25 +121,11 @@ async function onAction(e) {
   const u = userOf(el.dataset.id);
   if (!u) return;
   const kind = el.dataset.act;
-  if (kind === 'toggle') {
-    const a = appOf(el.dataset.app);
-    return act(() => api(`/api/admin/users/${encodeURIComponent(u.id)}/apps/${a.id}`, { method: 'PATCH', body: { enabled: el.checked } }), `${a.name} ${el.checked ? 'turned on' : 'turned off'} for ${u.username}`);
-  }
   if (kind === 'box-quota') {
     const used = u.space?.used_bytes ?? u.used_bytes;
     const v = await dialog({ title: `Storage for ${u.username}`, message: `One space for every app on the account. Using ${formatBytes(used)} now.`, fields: [{ name: 'gb', label: 'Size (GB)', type: 'number', min: 0.1, step: 0.1, value: gb(u.quota_bytes) }], confirm: 'Save',
       check: (x) => (Number(x.gb) > 0 ? null : 'Enter a size larger than 0.') });
     if (v) act(() => api(`/api/admin/users/${encodeURIComponent(u.id)}/quota`, { method: 'PATCH', body: { quota: Math.round(Number(v.gb) * GB) } }), 'Storage saved');
-    return;
-  }
-  if (kind === 'app-quota') {
-    const a = appOf(el.dataset.app);
-    const x = u.apps[a.id];
-    const def = state.defaults[a.id].quota_bytes;
-    const v = await dialog({ title: `${a.name} limit for ${u.username}`, message: `${a.name} uses ${formatBytes(x.used_bytes || 0)} of the account’s storage. A limit keeps it from taking more than that, even with space left. Leave it empty for ${def ? `the default (${formatBytes(def)})` : 'no limit'}.`,
-      fields: [{ name: 'gb', label: 'Limit (GB)', type: 'number', min: 0.1, step: 0.1, value: x.custom_quota ? gb(x.quota_bytes) : '', placeholder: def ? String(gb(def)) : 'none' }], confirm: 'Save',
-      check: (x2) => (x2.gb === '' || Number(x2.gb) > 0 ? null : 'Enter a size larger than 0, or leave it empty.') });
-    if (v) act(() => api(`/api/admin/users/${encodeURIComponent(u.id)}/apps/${a.id}`, { method: 'PATCH', body: { quota_bytes: v.gb === '' ? null : Math.round(Number(v.gb) * GB) } }), 'Limit saved');
     return;
   }
   if (kind === 'rename') {
@@ -205,7 +177,7 @@ async function main() {
   $('create-title').innerHTML = `<span style="display:inline-flex;gap:8px;align-items:center">${icon('user-plus')}Create an account</span>`;
   $('create-btn').innerHTML = `${icon('user-plus')}Create`;
   $('refresh').innerHTML = `${icon('rotate')}Refresh`;
-  $('server-icon').innerHTML = icon('settings');
+  $('server-settings').innerHTML = `${icon('settings')}Server settings`;
   $('footer').innerHTML = madeBy(state.version);
 
   for (const t of document.querySelectorAll('[data-tab]')) {
@@ -216,8 +188,7 @@ async function main() {
   }
   $('refresh').onclick = () => act(load, 'Refreshed');
   $('search').oninput = (e) => { query = e.target.value.trim().toLowerCase(); $('users').innerHTML = usersHtml(state); };
-  $('users').addEventListener('click', (e) => { if (!e.target.closest('input[data-act]')) onAction(e); });
-  $('users').addEventListener('change', (e) => { if (e.target.matches('input[data-act="toggle"]')) onAction(e); });
+  $('users').addEventListener('click', onAction);
 
   $('create').onsubmit = async (e) => {
     e.preventDefault();
@@ -233,42 +204,6 @@ async function main() {
     $('create-btn').disabled = false;
   };
 
-  $('app-panels').addEventListener('submit', (e) => {
-    const f = e.target.closest('[data-defaults]');
-    if (!f) return;
-    e.preventDefault();
-    const id = f.dataset.defaults;
-    const body = { [id]: { enabled: f.elements.enabled.checked } };
-    if (f.elements.quota) {
-      const raw = f.elements.quota.value.trim();
-      if (raw === '') body[id].quota_bytes = null;
-      else {
-        const q = Number(raw);
-        if (!(q > 0)) return toast('Enter a limit larger than 0, or leave it empty for none.', 'error');
-        body[id].quota_bytes = Math.round(q * GB);
-      }
-    }
-    act(() => api('/api/admin/apps/defaults', { method: 'PUT', body }), `Defaults saved for ${appOf(id).name}`);
-  });
-
-  $('icon-icon').innerHTML = icon('shield');
-  const iconCheck = async (askBitwarden) => {
-    const out = $('icon-result');
-    out.hidden = false;
-    out.innerHTML = `<li class="muted">${icon('loader', 'spin')}Checking…</li>`;
-    try {
-      const r = await api(`/api/admin/site-icon${askBitwarden ? '?bitwarden=1' : ''}`);
-      const bw = r.bitwarden;
-      out.innerHTML = [
-        `<li class="muted">Address: <span class="mono">${esc(r.address)}</span>${r.public_url_set ? '' : ' (from this page; set PUBLIC_URL in .env to the public address)'}</li>`,
-        ...r.steps.map((s) => `<li class="${s.ok ? 'ok' : 'bad'}">${icon(s.ok ? 'check' : 'alert')}<span>${esc(s.text)}</span></li>`),
-        bw ? `<li class="${bw.status === 200 ? 'ok' : 'bad'}">${icon(bw.status === 200 ? 'check' : 'alert')}<span>${bw.error ? `Bitwarden’s icon service couldn’t be reached: ${esc(bw.error)}` : bw.status === 200 ? `Bitwarden’s icon service has an icon for this site (${bw.bytes.toLocaleString()} bytes). If your app still shows none, it is its own cache (up to 7 days): remove and re-add the site, or reinstall the extension.` : `Bitwarden’s icon service answers ${bw.status}: no icon yet. It keeps a miss for up to 24 hours (and apps keep it up to 7 days), so a fix shows after that.`}</span></li>` : '',
-        `<li class="muted">${r.ok ? 'This server serves an icon Bitwarden can use.' : 'Fix the first failing step above.'} Bitwarden remembers a miss for 24 hours on its servers and up to 7 days in its apps.</li>`,
-      ].join('');
-    } catch (e) { out.innerHTML = `<li class="bad">${icon('alert')}<span>${esc(e.message)}</span></li>`; }
-  };
-  $('icon-check').onclick = () => iconCheck(false);
-  $('icon-bw').onclick = () => iconCheck(true);
 
   $('boot').hidden = true;
   $('page').hidden = false;

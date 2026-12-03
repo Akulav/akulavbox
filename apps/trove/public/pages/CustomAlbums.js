@@ -66,7 +66,6 @@ export default {
 
           <div class="flex gap-2 ml-auto">
             <template v-if="level === 'collections'">
-              <button class="btn btn-ghost" @click="migrateImages" title="Move album photos stored at the top of Files into the locked Photos folder"><Icon name="folder-input" :size="16" /><span class="hidden lg:inline">Tidy uploads</span></button>
               <button class="btn btn-primary" @click="createCollection"><Icon name="plus" :size="16" />New collection</button>
             </template>
             <template v-else-if="level === 'albums'">
@@ -471,11 +470,6 @@ export default {
     async function setCover(img) {
       await attempt(async () => { await api(`/api/albums/${album.value.id}/cover`, { method: 'PATCH', body: { file_id: img.id } }); album.value.cover_file_id = img.id; album.value.display_cover_id = img.id; }, 'Album cover updated');
     }
-    async function migrateImages() {
-      const ok = await confirmDialog({ title: 'Tidy album uploads?', message: 'Album photos that sit at the top level of Files are moved into the locked “Photos” folder. Nothing is deleted.', confirmText: 'Move photos' });
-      if (!ok) return;
-      await attempt(async () => { const r = await api('/api/albums/migrate', { method: 'POST' }); toast.success(`Moved ${r.moved} photo${r.moved === 1 ? '' : 's'}`); });
-    }
 
     const onKey = (e) => {
       if (e.key !== 'Escape' || viewerIndex.value !== null) return;
@@ -499,7 +493,7 @@ export default {
       isSel, toggleSel, clearSelection, toggleSelecting, onTileClick, onDims, openAddTo, addSelectedTo, addSelectedToNew, removeSelected, downloadSelected,
       onDragEnter, onDragLeave, onDrop,
       goBack, createCollection, createAlbum, toggleFavorite, rename, editNotes, saveNotes, remove, downloadCollection, downloadAlbum,
-      openMenu, run, onPick, removeImage, setCover, migrateImages, formatBytes,
+      openMenu, run, onPick, removeImage, setCover, formatBytes,
     };
   },
 };

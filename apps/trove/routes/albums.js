@@ -3,7 +3,6 @@ const crypto = require('crypto');
 // archiver (and all it pulls in) loads on the first zip, not at every start: ~16 MB less memory
 const zipArchive = (opts) => new (require('archiver').ZipArchive)(opts);
 const { verifyUser } = require('../../../src/core/auth');
-const lib = require('../lib/library');
 const store = require('../lib/storage');
 
 const TITLE_MAX = 200;
@@ -96,16 +95,6 @@ module.exports = async function (fastify) {
     const id = crypto.randomUUID();
     db.prepare('INSERT INTO collections (id, owner_id, title) VALUES (?, ?, ?)').run(id, request.user.id, title);
     return { success: true, id };
-  });
-
-  // --- UTILITY: MIGRATE IMAGES ---
-  fastify.post('/api/albums/migrate', { preHandler: verifyUser }, async (request) => {
-    const folderId = lib.ensureSystemFolder(request.user.id, 'gallery');
-    const info = db.prepare(`
-      UPDATE files SET folder_id = ?
-      WHERE owner_id = ? AND folder_id IS NULL AND trashed_at IS NULL AND id IN (SELECT file_id FROM album_images)
-    `).run(folderId, request.user.id);
-    return { success: true, moved: info.changes };
   });
 
   fastify.delete('/api/collections/:id', { preHandler: verifyUser }, async (request, reply) => {

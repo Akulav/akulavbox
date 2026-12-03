@@ -130,8 +130,8 @@ module.exports = async function (fastify) {
     const s = session.userOf(request, reply);
     if (!s) return reply.code(401).send({ error: 'Not signed in' });
     const img = pictureSig.get(s.user.id);
-    // the apps the account may open, for the app switcher in the account menu
-    const list = apps.APPS.filter((a) => apps.access(s.user.id, a.id).enabled && apps.status(a.id) === 'running').map((a) => ({ id: a.id, name: a.name, path: a.path, color: a.color }));
+    // the apps that are running, for the app switcher in the account menu
+    const list = apps.APPS.filter((a) => apps.status(a.id) === 'running').map((a) => ({ id: a.id, name: a.name, path: a.path, color: a.color }));
     return { id: s.user.id, username: s.user.username, role: s.user.role, avatar: img?.n ? `/api/session/avatar?v=${pictureVersion(img)}` : null, apps: list };
   });
   fastify.get('/api/session/avatar', async (request, reply) => {

@@ -27,7 +27,7 @@ module.exports = async function (fastify) {
   fastify.patch('/api/user/profile', { preHandler: verifyUser }, async (request, reply) => {
     const img = request.body?.profile_image;
     // raster images only: an SVG avatar could carry script if it were ever opened directly
-    if (img && (typeof img !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,/.test(img) || img.length > 2_000_000)) {
+    if (img && (typeof img !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(img) || img.length > 2_000_000)) {
       return reply.code(400).send({ error: 'Invalid image' });
     }
     db.prepare('UPDATE users SET profile_image = ? WHERE id = ?').run(img || null, request.user.id);

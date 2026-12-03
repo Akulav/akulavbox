@@ -38,8 +38,9 @@
         </div>
         <div class="tabs" role="tablist" aria-label="Sections">
           <button role="tab" aria-selected="true" data-tab="accounts">Accounts</button>
-          <button role="tab" aria-selected="false" data-tab="apps">Apps &amp; defaults</button>
+          <button role="tab" aria-selected="false" data-tab="apps">Apps</button>
         </div>
+        <a class="btn" id="server-settings" href="/box/#/admin"></a>
         <button class="btn" id="refresh"></button>
       </div>
 
@@ -55,7 +56,7 @@
             <div><label class="label" for="nr">Role</label><select id="nr" class="input"><option value="user">User</option><option value="admin">Admin</option></select></div>
             <button class="btn btn-primary" id="create-btn" style="height:40px"></button>
           </form>
-          <p class="faint" style="font-size:12px;padding:0 18px 16px">Storage is one space for every app on the account. The apps start with the defaults from “Apps &amp; defaults”; change them per account below.</p>
+          <p class="faint" style="font-size:12px;padding:0 18px 16px">Every account can use every app. Storage is one space for all of them.</p>
         </section>
 
         <section class="panel">
@@ -69,22 +70,6 @@
 
       <div data-panel="apps" hidden>
         <section class="app-panels stagger" id="app-panels"></section>
-        <section class="panel" style="padding:18px;margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-          <span class="tile" style="--c:#E8A33D" id="server-icon"></span>
-          <div style="flex:1;min-width:220px"><h3 style="font-size:16px">Backups, updates and the activity log</h3>
-            <p class="muted" style="font-size:13px">Full backups include every app’s data. They live in the server settings (Trove’s Admin page).</p></div>
-          <a class="btn" href="/box/#/admin">Open server settings</a>
-        </section>
-        <section class="panel" style="padding:18px;margin-top:16px">
-          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-            <span class="tile" style="--c:#175ddc" id="icon-icon"></span>
-            <div style="flex:1;min-width:220px"><h3 style="font-size:16px">Site icon in password managers</h3>
-              <p class="muted" style="font-size:13px">Checks the server’s public address the way Bitwarden’s icon service does: DNS, HTTPS certificate, redirects and the icons it would pick.</p></div>
-            <button class="btn" id="icon-check">Check</button>
-            <button class="btn" id="icon-bw" title="Sends your domain name to Bitwarden’s icon service">Ask Bitwarden</button>
-          </div>
-          <ul class="checks" id="icon-result" hidden></ul>
-        </section>
       </div>
     </div>
     <footer class="footer" id="footer"></footer>

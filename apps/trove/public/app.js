@@ -24,7 +24,7 @@ const TABS = [
   { id: 'xxx', label: 'XXX', icon: 'flame', key: 'x', optIn: true },
   { id: 'trash', label: 'Trash', icon: 'trash', key: 't', secondary: true },
   { id: 'profile', label: 'Profile', icon: 'user', secondary: true, key: 'u' },
-  { id: 'admin', label: 'Admin', icon: 'shield', admin: true, secondary: true, key: 'a' },
+  { id: 'admin', label: 'Server settings', icon: 'settings', admin: true, secondary: true, key: 'a' },
 ];
 
 const SHORTCUTS = [
@@ -78,8 +78,8 @@ createApp({
               <Icon name="trash" :size="18" />
               <span v-if="account.trash_bytes" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
             </a>
-            <a v-if="session.role === 'admin'" href="#/admin" class="icon-btn relative" :class="{ active: route.tab === 'admin' }" title="Admin" aria-label="Admin">
-              <Icon name="shield" :size="18" />
+            <a v-if="session.role === 'admin'" href="#/admin" class="icon-btn relative" :class="{ active: route.tab === 'admin' }" title="Server settings" aria-label="Server settings">
+              <Icon name="settings" :size="18" />
               <span v-if="newRelease" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-info"></span>
             </a>
             <button class="icon-btn" @click="toggleTheme" :title="theme === 'dark' ? 'Light theme' : 'Dark theme'" :aria-label="theme === 'dark' ? 'Light theme' : 'Dark theme'"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" /></button>
@@ -150,7 +150,7 @@ createApp({
             <MediaLibrary v-else-if="route.tab === 'xxx' && account.show_xxx" key="xxx" kind="xxx" :args="route.args" />
             <Music v-else-if="route.tab === 'music'" key="music" />
             <Profile v-else-if="route.tab === 'profile'" key="profile" />
-            <AdminPanel v-else-if="route.tab === 'admin' && session.role === 'admin'" key="admin" />
+            <AdminPanel v-else-if="route.tab === 'admin' && session.role === 'admin'" key="admin" :section="route.arg || ''" />
           </Transition>
         </div>
         <footer class="hidden md:flex w-full max-w-[1500px] mx-auto mt-auto px-8 pb-6 pt-2 items-center justify-between">

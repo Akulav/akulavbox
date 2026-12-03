@@ -35,7 +35,7 @@ export const SettingsView = {
             <div class="panel-head"><h2>Spațiu de stocare</h2></div>
             <p>{{ fmtSize(me.used_bytes) }} din {{ fmtSize(me.quota_bytes) }} folosiți ({{ pct }}%). Spațiul este comun tuturor aplicațiilor contului.</p>
             <div class="quota-bar" role="progressbar" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: pct + '%' }"></span></div>
-            <p class="muted small">Documentele ocupă {{ fmtSize(me.app_bytes || 0) }}, în ambele spații<template v-if="me.limit_bytes">, din limita de {{ fmtSize(me.limit_bytes) }} stabilită pentru e-Management</template>. Pentru mai mult spațiu, adresați-vă administratorului.</p>
+            <p class="muted small">Documentele ocupă {{ fmtSize(me.app_bytes || 0) }}, în ambele spații. Pentru mai mult spațiu, adresați-vă administratorului.</p>
           </div>
         </div>
         <BackupView />

@@ -281,8 +281,7 @@ module.exports = async function (fastify) {
       metaPath = `${partPath}.json`;
       const current = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
       const offsetRaw = fields.offset?.value;
-      // Older clients don't send offsets: they append
-      const offset = offsetRaw !== undefined ? parseInt(offsetRaw, 10) : (chunkIndex === 0 ? 0 : current);
+      const offset = parseInt(offsetRaw, 10);
       if (!(offset >= 0) || offset > current) return drop(data, 409, 'Upload chunk out of order, restart the upload');
 
       // Refuse early instead of filling the disk with a file that can't be kept

@@ -10,7 +10,7 @@ async function loadUser(req, reply) {
   req.noAccess = false;
   const s = session.userOf(req, reply);
   if (!s) return;
-  if (apps.access(s.user.id, 'tasks').enabled) req.user = { id: s.user.id, username: s.user.username, role: s.user.role === 'admin' ? 'admin' : 'user' };
+  if (apps.canUse(s.user.id, 'tasks')) req.user = { id: s.user.id, username: s.user.username, role: s.user.role === 'admin' ? 'admin' : 'user' };
   else req.noAccess = true;
 }
 

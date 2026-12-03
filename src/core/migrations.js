@@ -413,6 +413,13 @@ const MIGRATIONS = [
       addColumn(db, 'activity', 'via', 'TEXT');
     },
   },
+  {
+    name: 'every account can use every app',
+    up(db) {
+      // per-account app access and per-app limits are gone: the account's storage is the only limit
+      db.exec("DROP TABLE IF EXISTS user_apps; DELETE FROM settings WHERE key = 'apps.defaults';");
+    },
+  },
 ];
 
 const LATEST = MIGRATIONS.length;

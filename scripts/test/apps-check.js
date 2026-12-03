@@ -217,30 +217,30 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
 
   // --- Admin console ---
   console.log('\nAdmin console');
-  const iconCheck = await api('/api/admin/site-icon');
-  ok(iconCheck.status === 200 && Array.isArray(iconCheck.data?.steps) && iconCheck.data.steps.length > 0, 'the site icon check reports its steps (here: an IP address, which Bitwarden refuses)', JSON.stringify(iconCheck.data?.steps?.[0]));
+  ok((await api('/api/admin/site-icon')).status === 404, 'the site icon check is gone');
+  ok((await api('/api/admin/apps/defaults', { method: 'PUT', body: { budget: { enabled: false } } })).status === 404, 'and so are per-app defaults');
   const mk = await api('/api/admin/users', { method: 'POST', body: { username: 'appuser', password: 'apppass123', apps: { budget: { enabled: false } } } });
-  ok(mk.status === 200, 'create an account, with Florin off from the start');
+  ok(mk.status === 200, 'create an account (old per-app choices are ignored)');
   const ul = await fetch(`${B}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'appuser', password: 'apppass123' }) });
   const ujar = cookieFrom(ul);
   const utoken = (await json(ul))?.token;
   const uapps = await json(await fetch(`${B}/api/apps`, { headers: { Authorization: `Bearer ${utoken}` } }));
-  ok(uapps?.apps?.length === 3 && !uapps.apps.some((a) => a.id === 'budget'), 'the launcher only shows the apps the account may use');
-  ok((await get('/docs/api/me', { cookie: ujar })).status === 200 && (await get('/budget/api/auth/me', { cookie: ujar })).status === 403, 'a turned-off app refuses the account');
+  ok(uapps?.apps?.length === 4 && uapps.apps.every((a) => a.enabled), 'the launcher shows every app to every account');
+  ok((await get('/docs/api/me', { cookie: ujar })).status === 200 && (await get('/budget/api/auth/me', { cookie: ujar })).status === 200 && (await get('/tasks/api/bootstrap', { cookie: ujar })).status === 200, 'every app lets the account in');
   ok((await fetch(`${B}/api/admin/console`, { headers: { Authorization: `Bearer ${utoken}` } })).status === 403, 'the console API is for admins only');
   const con = await api('/api/admin/console');
   const row = con.data?.users?.find((u) => u.username === 'appuser');
-  ok(con.status === 200 && row && row.apps.budget.enabled === false && row.apps.documents.enabled === true && con.data.apps.length === 4, 'the console lists every account with its apps', JSON.stringify(row?.apps));
-  ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: 0 } })).status === 400, 'a zero quota is refused');
-  ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: 1000 } })).data?.quota_bytes === 1000, 'set an account’s e-Management quota');
+  ok(con.status === 200 && row && 'documents' in row.apps && !('enabled' in row.apps.documents) && con.data.apps.length === 4 && !('defaults' in con.data), 'the console lists every account with what it keeps in each app', JSON.stringify(row?.apps));
+  ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: 1000 } })).status === 404, 'per-app limits are gone');
+  await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 1000 } });
   const big = new FormData();
   big.append('data', JSON.stringify({ title: 'Too big', doc_date: '2026-01-15' }));
   big.append('files', new Blob([crypto.randomBytes(4000)]), 'big.pdf');
   const over = await fetch(`${B}/docs/api/s/work/documents`, { method: 'POST', body: big, headers: { Cookie: ujar } });
-  ok(over.status === 413, 'an upload over the quota is refused', String(over.status));
+  ok(over.status === 413, 'an upload past the account’s storage is refused', String(over.status));
   const uDocs = path.join(tmp, 'documents', row.id);
   ok(fs.existsSync(uDocs) && fs.readdirSync(path.join(uDocs, 'work', 'uploads')).length === 0, '…and nothing of it is kept');
-  ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: null } })).data?.custom_quota === false, 'back to the default quota');
+  await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 5 * 1024 ** 3 } });
 
   // one storage space for every app: e-Management's files count in the account's space, and when it
   // is full, Trove refuses too
@@ -266,20 +266,10 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const conRow = (await api('/api/admin/console')).data.users.find((u) => u.id === row.id);
   ok(conRow?.space?.used_bytes === 3000 && conRow.space.quota_bytes === 3100, 'the Admin console shows the account’s whole space', JSON.stringify(conRow?.space));
   await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 5 * 1024 ** 3 } });
-  const defsNone = await api('/api/admin/apps/defaults', { method: 'PUT', body: { documents: { quota_bytes: null } } });
-  ok(defsNone.status === 200 && defsNone.data.documents.quota_bytes === null, 'an app’s default limit can be “none” (the account’s space only)');
-  // Florin back on, and a first visit creates the account's Florin row (delete-user must remove it)
-  await api(`/api/admin/users/${row.id}/apps/budget`, { method: 'PATCH', body: { enabled: true } });
+  // a first visit creates the account's Florin row (delete-user must remove it)
   await fetch(`${B}/budget/api/auth/me`, { headers: { Cookie: ujar } });
   const utask = await T('/tasks', { method: 'POST', body: { title: 'Their task' }, cookie: ujar });
   ok(utask.status === 201 && !(await json(await T('/tasks'))).tasks.some((t) => t.title === 'Their task'), 'one account doesn’t see another’s tasks');
-  const defs = await api('/api/admin/apps/defaults', { method: 'PUT', body: { budget: { enabled: false } } });
-  ok(defs.status === 200 && defs.data.budget.enabled === false, 'change what new accounts get');
-  const mk2 = await api('/api/admin/users', { method: 'POST', body: { username: 'appuser2', password: 'apppass123' } });
-  const row2 = (await api('/api/admin/console')).data.users.find((u) => u.id === mk2.data.id);
-  ok(row2 && row2.apps.budget.enabled === false, 'a new account gets the defaults');
-  await api('/api/admin/apps/defaults', { method: 'PUT', body: { budget: { enabled: true } } });
-  await api(`/api/admin/users/${mk2.data.id}`, { method: 'DELETE' });
 
   ok((await api(`/api/admin/users/${row.id}/signout`, { method: 'POST' })).status === 200 && (await get('/docs/api/me', { cookie: ujar })).status === 401, '“Sign out everywhere” ends the cookie too');
   const del = await api(`/api/admin/users/${row.id}`, { method: 'DELETE' });
