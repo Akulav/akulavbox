@@ -406,6 +406,13 @@ const MIGRATIONS = [
       `);
     },
   },
+  {
+    name: 'change log: what an AI connector did',
+    up(db) {
+      // via: who made a change for the account ("AI connector “Claude”"); empty for the account's own pages
+      addColumn(db, 'activity', 'via', 'TEXT');
+    },
+  },
 ];
 
 const LATEST = MIGRATIONS.length;

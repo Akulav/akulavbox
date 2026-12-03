@@ -3,7 +3,8 @@ import Icon from './Icon.js';
 import { api, formatRelative } from '../lib/api.js';
 import { toast } from '../lib/ui.js';
 
-// Admin → Activity: sign-ins, account changes, shares, backups and server actions.
+// Admin → Activity: sign-ins, account changes, shares, backups, server actions, and every change made
+// in the apps (change.<app>) or by an AI connector's tools (connector.<app>), with who acted (via).
 const ACTIONS = {
   'auth.login': ['Signed in', 'log-in'],
   'auth.login_failed': ['Sign-in failed', 'alert', 'danger'],
@@ -39,7 +40,14 @@ const ACTIONS = {
   'admin.update_rolled_back': ['Rolled back the update', 'undo'],
   'admin.server_restart': ['Restarted the server', 'rotate'],
 };
-const KINDS = [['', 'Everything'], ['signin', 'Sign-ins'], ['failed', 'Failures'], ['account', 'Accounts'], ['share', 'Sharing'], ['backup', 'Backups'], ['server', 'Server']];
+const KINDS = [['', 'Everything'], ['change', 'Changes in apps'], ['ai', 'AI connectors'], ['signin', 'Sign-ins'], ['failed', 'Failures'], ['account', 'Accounts'], ['share', 'Sharing'], ['backup', 'Backups'], ['server', 'Server']];
+const VERBS = { Added: 'plus', Deleted: 'trash', Changed: 'pencil', Trash: 'trash', Upload: 'upload', Move: 'folder-input', Restore: 'undo' };
+// change.<app>: the target is "App: Verb what", shown as it is
+function changeMeta(a) {
+  if (a.action.startsWith('connector.')) return [/\(failed\)$/.test(a.target || '') ? 'AI tool failed:' : 'AI tool', 'plug', /\(failed\)$/.test(a.target || '') ? 'danger' : ''];
+  const verb = String(a.target || '').split(': ')[1]?.split(' ')[0];
+  return ['', VERBS[verb] || 'pencil'];
+}
 
 export default {
   components: { Icon },
@@ -61,7 +69,7 @@ export default {
           <Icon :name="meta(a)[1]" :size="15" class="mt-0.5 shrink-0" :class="meta(a)[2] === 'danger' ? 'text-danger' : 'text-muted'" />
           <div class="flex-1 min-w-0">
             <p class="break-words"><b class="font-medium">{{ a.username || 'AkulavBox' }}</b> <span :class="meta(a)[2] === 'danger' ? 'text-danger' : ''">{{ meta(a)[0] }}</span>{{ a.target ? ' ' : '' }}<span v-if="a.target" class="font-medium">{{ a.target }}</span></p>
-            <p v-if="a.detail" class="text-[12px] text-muted break-words line-clamp-2" :title="a.detail">{{ a.detail }}</p>
+            <p v-if="a.detail || a.via" class="text-[12px] text-muted break-words line-clamp-2" :title="a.detail"><span v-if="a.via" class="inline-flex items-center gap-1 mr-1.5 px-1.5 rounded bg-accent/10 text-accent font-medium"><Icon name="plug" :size="11" />{{ a.via }}</span>{{ a.detail }}</p>
           </div>
           <div class="text-right shrink-0 text-[12px] text-muted">
             <p :title="new Date(a.at).toLocaleString()">{{ formatRelative(a.at) }}</p>
@@ -78,7 +86,7 @@ export default {
   `,
   setup() {
     const state = reactive({ items: [], next: null, busy: false, keepDays: 180, f: { kind: '', user: '', q: '' } });
-    const meta = (a) => ACTIONS[a.action] || [a.action, 'info'];
+    const meta = (a) => ACTIONS[a.action] || (/^(change|connector)\./.test(a.action) ? changeMeta(a) : [a.action, 'info']);
 
     async function load(more = false) {
       state.busy = true;

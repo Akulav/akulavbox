@@ -54,6 +54,19 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   ok(doc?.id && data(await call('docs_list', { space: 'work', query: 'contract from' }))?.documents?.[0]?.number === 'C-7', 'e-Management: add a document and find it');
   ok(data(await call('docs_delete', { space: 'work', id: doc?.id }))?.ok === true, 'e-Management: delete it');
 
+  // the change log: what the pages and the AI changed, with who did it
+  await api('/api/folders', { method: 'POST', body: { name: 'Made on the page' } });
+  const log = data(await call('akulavbox_changes', { limit: 200 }));
+  const tickLog = data(await call('akulavbox_changes', { app: 'tasks', only_ai: true }));
+  ok(log?.changes?.some((c) => c.app === 'Trove' && /Made on the page/.test(c.what) && c.by === 'the account’s own pages')
+    && log.changes.some((c) => c.app === 'Trove' && /From the AI/.test(c.what) && c.by === 'AI connector “Check AI”')
+    && log.changes.some((c) => c.what === 'Tool docs_delete' && /"space":"work"/.test(c.arguments)), 'change log: page changes, AI changes and AI tool calls, each with who did it', JSON.stringify(log?.changes?.slice(0, 6)));
+  ok(tickLog?.changes?.length >= 2 && tickLog.changes.every((c) => c.app === 'Tick' && c.by.startsWith('AI connector')), 'change log: by app, only what an AI did');
+  const adminLog = await api('/api/admin/activity?kind=ai&limit=200');
+  ok(adminLog.data?.items?.some((a) => a.action === 'change.tasks' && a.via === 'AI connector “Check AI”'), 'Admin → Activity lists what AI connectors changed');
+  const spoof = await api('/api/folders', { method: 'POST', body: { name: 'Spoofed' }, headers: { 'x-akb-via': 'anything' } });
+  ok(spoof.status < 400 && !data(await call('akulavbox_changes', { search: 'Spoofed' }))?.changes?.some((c) => c.by !== 'the account’s own pages'), 'a request from outside can’t claim to be an AI connector');
+
   // read-only
   const ro = (await api('/api/connector/tokens', { method: 'POST', body: { name: 'Read only', scopes: { tasks: 'read' } } })).data;
   const roTools = ((await json(await mcp('tools/list', {}, ro.token)))?.result?.tools || []).map((t) => t.name);

@@ -1,6 +1,7 @@
 // One view on screen: its header (with the progress ring), the sort order (saved with the account),
-// the quick-add box and the tasks as a board: To do and Done.
-import { store, savePrefs, renameTag, removeTag } from '../store.js';
+// the quick-add box and the tasks as a board: To do and Done. "I'm feeling lucky" opens a random open
+// task of the view, for when it's hard to choose what to do next.
+import { store, savePrefs, renameTag, removeTag, toast } from '../store.js';
 import { viewOf, sortTasks, SORTS, counts, doneToday, localDay } from '../views.js';
 import { route, navigate } from '../router.js';
 import { longDate } from '../dates.js';
@@ -69,6 +70,10 @@ export const PageView = {
     fills() {
       return !this.isDone;
     },
+    /** the open tasks "I'm feeling lucky" picks from (not one that is on its way out) */
+    luckyPool() {
+      return this.tasks.filter((t) => t.status !== 'done' && !store.leaving[t.id]);
+    },
     empty() {
       return EMPTY[this.view.kind === 'smart' ? this.view.key : this.view.kind] || EMPTY.all;
     },
@@ -88,6 +93,13 @@ export const PageView = {
   },
   methods: {
     savePrefs,
+    lucky() {
+      const pool = this.luckyPool.length > 1 ? this.luckyPool.filter((t) => t.id !== store.selectedId) : this.luckyPool;
+      if (!pool.length) return toast('Nothing to pick: this view has no open tasks.');
+      const t = pool[Math.floor(Math.random() * pool.length)];
+      store.selectedId = t.id;
+      toast(`🎲 How about: ${t.title}`);
+    },
     async renameTag() {
       const name = prompt(`Rename #${this.view.tag} on every task to:`, this.view.tag);
       if (name && name.trim() && name.trim() !== this.view.tag && (await renameTag(this.view.tag, name.trim()))) navigate(`/tag/${encodeURIComponent(name.trim().replace(/^#/, ''))}`, { replace: true });
@@ -123,6 +135,7 @@ export const PageView = {
           </div>
 
           <div v-if="!isDone" class="flex items-center gap-2">
+            <Btn size="sm" variant="secondary" icon="dices" :disabled="!luckyPool.length" title="Open a random open task from this view" @click="lucky">I’m feeling lucky</Btn>
             <div class="relative">
               <IconButton icon="sliders-horizontal" label="View options" @click.stop="options = !options" :class="options ? '!bg-surface-2 !text-ink' : ''" />
               <div v-if="options" class="animate-pop absolute right-0 top-10 z-30 w-64 space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-xl" @click.stop>

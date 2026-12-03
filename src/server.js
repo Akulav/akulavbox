@@ -63,6 +63,9 @@ fastify.addHook('onSend', async (request, reply, payload) => {
   return payload;
 });
 
+// The change log: every change made in the apps, by the pages or an AI connector (core/changes.js)
+require('./core/changes').hook(fastify);
+
 // Gzip large JSON answers: a library of thousands of videos (with their descriptions)
 // or a big folder listing shrinks 5–10×. Media streams are left alone.
 const gzip = require('util').promisify(require('zlib').gzip);

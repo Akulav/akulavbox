@@ -2,6 +2,14 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 7.2.0 (2026-12-03)
+
+### Added
+- **A full change log.** Every change made in every app (Trove, e-Management, Florin, Tick: anything added, changed, moved or deleted) is recorded in Admin → Activity, with who made it and when. New filters: "Changes in apps" and "AI connectors".
+- **See what an AI did.** Changes made through an AI connector (MCP or the plain HTTP tools) carry a badge naming the connector ("AI connector “Claude”"), and each tool call that changes something is logged with its arguments, failed ones included. Only the server can mark a request as the connector's, so it can't be faked from outside.
+- **The change log in the AI connector:** a new tool, `akulavbox_changes`, lets an AI read the account's own log, newest first, by app, by text, or only what AIs did. It only shows the apps the connector may read.
+- **Tick: I'm feeling lucky.** A button in each view's header opens a random open task from that view, for when it's hard to pick what to do next.
+
 ## 7.1.0 (2026-11-29)
 
 ### Added

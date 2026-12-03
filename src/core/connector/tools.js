@@ -11,6 +11,8 @@
 // something) and the app is on for the account.
 const auth = require('../auth');
 const apps = require('../apps');
+const activity = require('../activity');
+const changes = require('../changes');
 
 class ToolError extends Error {}
 
@@ -26,7 +28,7 @@ const HOST = 'connector.akulavbox.internal';
  * A request into the server as the account. Returns the JSON answer (or { status, headers, body } with
  * raw: true). Errors carry the app's own message.
  */
-async function call(user, app, method, url, { json, body, contentType, raw = false } = {}) {
+async function call(user, app, method, url, { json, body, contentType, raw = false, via = null } = {}) {
   if (!server) throw new ToolError('The connector is not ready yet.');
   const token = auth.signShort(user);
   const headers = {
@@ -34,6 +36,8 @@ async function call(user, app, method, url, { json, body, contentType, raw = fal
     authorization: `Bearer ${token}`, cookie: `akb_session=${token}`,
   };
   if (CSRF[app]) headers['x-requested-with'] = CSRF[app];
+  // the change log (core/changes.js) records what this request changes as done by the connector
+  if (via) headers[changes.VIA_HEADER] = changes.viaToken(via);
   let payload;
   if (json !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(json); }
   else if (body !== undefined) { headers['content-type'] = contentType; payload = body; }
@@ -73,6 +77,20 @@ function fileContent(name, mime, buf, maxText = 200_000) {
   return { note: `“${name}” is a ${mime || 'binary'} file of ${buf.length.toLocaleString('en')} bytes; only text files and images can be read here.` };
 }
 
+/** The arguments of a tool call, short enough for the log (file contents and long text are cut) */
+function argsForLog(args) {
+  const out = {};
+  for (const [k, v] of Object.entries(args || {}).slice(0, 20)) {
+    out[k] = typeof v === 'string' ? (v.length > 120 ? `${v.slice(0, 119)}…` : v) : Array.isArray(v) ? `[${v.length} items]` : v && typeof v === 'object' ? '{…}' : v;
+  }
+  return JSON.stringify(out);
+}
+
+const viaLabel = (t) => `AI connector “${t.name}”`;
+
+/** The apps whose changes a token may see in the log: those it may read */
+const readableApps = (t) => apps.APPS.filter((a) => t.scopes[a.id] && apps.access(t.user.id, a.id).enabled).map((a) => a.id);
+
 // ---------- the account (always offered) ----------
 const ACCOUNT_TOOLS = [
   {
@@ -86,6 +104,32 @@ const ACCOUNT_TOOLS = [
         connector: ctx.name,
         apps: apps.APPS.map((a) => ({ id: a.id, name: a.name, about: a.tagline, access: ctx.scopes[a.id] || 'none', on_for_account: apps.access(ctx.user.id, a.id).enabled && apps.status(a.id) === 'running' })),
         storage: space && { used_bytes: space.used_bytes, quota_bytes: space.quota_bytes, free_bytes: space.free_bytes, by_app: Object.fromEntries(space.apps.map((a) => [a.name, a.bytes])) },
+      };
+    },
+  },
+  {
+    name: 'akulavbox_changes', app: null, write: false, title: 'Change log',
+    description: 'The account’s log of changes, newest first: everything added, changed or deleted in the apps this connector may read, who did it (the account’s own pages, or an AI connector and which one), and every tool call that changed something. Use it to see what happened recently, or to check what an AI did. Continue with `before` (the `next` of the last answer).',
+    input: {
+      app: { type: 'string', enum: apps.APPS.map((a) => a.id), description: 'Only this app (box = Trove, documents = e-Management, budget = Florin, tasks = Tick)' },
+      only_ai: { type: 'boolean', description: 'Only what AI connectors did' },
+      search: { type: 'string', description: 'Text to look for in what changed' },
+      before: { type: 'integer', description: 'Continue after this entry (the `next` of the last answer)' },
+      limit: { type: 'integer', description: 'How many entries (1–200, default 50)' },
+    },
+    run: async (ctx, args) => {
+      let ids = readableApps(ctx);
+      if (args.app) ids = ids.filter((id) => id === args.app);
+      const actions = ids.flatMap((id) => [`change.${id}`, `connector.${id}`]);
+      const r = activity.list({ userId: ctx.user.id, actions, kind: args.only_ai ? 'ai' : null, q: str(args.search, 100) || null, before: int(args.before, null, 1, Number.MAX_SAFE_INTEGER), limit: int(args.limit, 50, 1, 200) });
+      const name = (id) => apps.byId.get(id)?.name || id;
+      return {
+        changes: r.items.map((a) => {
+          const [kind, app] = a.action.split('.');
+          return { id: a.id, at: a.at, app: name(app), what: kind === 'connector' ? `Tool ${a.target}` : a.target.replace(/^[^:]+: /, ''), request: kind === 'connector' ? undefined : a.detail, arguments: kind === 'connector' ? a.detail : undefined, by: a.via || 'the account’s own pages' };
+        }),
+        next: r.next,
+        kept_days: activity.DAYS,
       };
     },
   },
@@ -128,8 +172,13 @@ async function run(t, name, args) {
     const app = apps.byId.get(tool.app);
     throw new ToolError(!t.scopes[tool.app] ? `This connector has no access to ${app.name}.` : tool.write && t.scopes[tool.app] !== 'write' ? `This connector may only read ${app.name}, not change it.` : `${app.name} is turned off for this account.`);
   }
-  const ctx = { user: t.user, scopes: t.scopes, name: t.name, call: (app, method, url, opts) => call(t.user, app, method, url, opts) };
-  return tool.run(ctx, args && typeof args === 'object' ? args : {});
+  const via = viaLabel(t);
+  const ctx = { user: t.user, scopes: t.scopes, name: t.name, call: (app, method, url, opts) => call(t.user, app, method, url, { ...opts, via }) };
+  const input = args && typeof args === 'object' ? args : {};
+  if (!tool.write) return tool.run(ctx, input);
+  // a tool that changes something is logged as one entry, beside the changes its requests make
+  const entry = (failed) => activity.log(null, `connector.${tool.app}`, { user: t.user, target: `${tool.name}${failed ? ' (failed)' : ''}`, detail: argsForLog(input), via });
+  try { const out = await tool.run(ctx, input); entry(false); return out; } catch (e) { entry(true); throw e; }
 }
 
 module.exports = { bind, call, multipart, run, forToken, describe, all, ToolError, helpers: { str, int, need, isText, fileContent, IMAGE } };
