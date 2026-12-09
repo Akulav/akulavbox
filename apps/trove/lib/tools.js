@@ -63,6 +63,8 @@ async function verify(file, sumsUrl, name) {
 
 const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
   const p = spawn(cmd, args, { stdio: 'ignore', windowsHide: true, ...opts });
+  // unpacking and updating run in the background, below the server's own priority
+  try { if (p.pid) require('os').setPriority(p.pid, 10); } catch (e) { /* not allowed: normal priority */ }
   p.on('error', reject);
   p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited with ${code}`))));
 });

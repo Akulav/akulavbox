@@ -121,7 +121,25 @@ module.exports = async function (fastify) {
 
   // Server health: free disk space where storage lives, what AkulavBox uses, versions
   let breakdownCache = null;
+  // The server's memory, split the way it can be split: the JavaScript heap, buffers (files and photos
+  // being worked on) and the rest (libraries like libvips and SQLite, and memory the allocator keeps)
+  const memoryNow = () => {
+    const m = process.memoryUsage();
+    return { rss: m.rss, heap: m.heapUsed, heap_total: m.heapTotal, buffers: m.arrayBuffers, external: m.external };
+  };
+  // The tools the downloader runs are processes of their own: a service manager or `docker stats`
+  // counts their memory with the server's, so they're listed with theirs where the system tells it
+  const rssOf = (pid) => {
+    try { const m = /VmRSS:\s+(\d+)\s*kB/.exec(fs.readFileSync(`/proc/${pid}/status`, 'utf-8')); return m ? Number(m[1]) * 1024 : null; } catch (e) { return null; }
+  };
+  const workNow = () => {
+    const w = downloader.work();
+    return { ...w, processes: w.processes.map((p) => ({ ...p, rss: rssOf(p.pid) })) };
+  };
   fastify.get('/api/admin/system', { preHandler: verifyAdmin }, async (request) => {
+    // Refresh re-checks the tools, so installing yt-dlp / ffmpeg needs no restart. In the background:
+    // the synchronous look ran yt-dlp twice and held every other request for seconds.
+    if (request.query.fresh === '1') await downloader.detectAsync({ gpu: false }).catch(() => {});
     const space = disk.diskSpace();
     if (!breakdownCache || Date.now() - breakdownCache.at > 30_000 || request.query.fresh === '1') {
       const [users, thumbsDir, temp, backups] = await Promise.all(
@@ -154,9 +172,10 @@ module.exports = async function (fastify) {
       platform: `${os.type()} ${os.release()} (${os.arch()})`,
       uptime_s: Math.round((Date.now() - startedAt) / 1000),
       memory_rss: process.memoryUsage().rss,
+      memory: memoryNow(),
+      work: workNow(),
       thumbnails: thumbs.available() ? 'server (sharp)' : 'browser',
-      // Refresh re-checks, so installing yt-dlp / ffmpeg needs no restart
-      downloader: (request.query.fresh === '1' && downloader.detect(true), downloader.status()),
+      downloader: downloader.status(),
       trash_days: config.trashDays,
       measured_at: new Date(breakdownCache.at).toISOString(),
     };

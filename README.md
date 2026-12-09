@@ -116,6 +116,7 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `VIDEO_AV1` | on | `off` keeps downloaded video in whatever format the site serves |
 | `VIDEO_ENCODER` | `auto` | AV1 encoder: `auto` uses a GPU that can encode AV1 (NVIDIA NVENC, Intel Quick Sync, AMD AMF, VA-API on Linux) when one works, else the CPU; `cpu` never uses the GPU; or name one (`av1_nvenc`, `av1_qsv`, `av1_amf`, `av1_vaapi`) |
 | `DOWNLOAD_PARALLEL` | `3` | Downloads running at the same time |
+| `ENCODE_THREADS` | half the cores | Threads the CPU AV1 encoder (and its decoder) may use; `0` gives it every core. GPU encoders aren't affected |
 | `ENCODE_BACKLOG` | `4` | Downloaded videos that may wait for the AV1 encoder without holding a download slot |
 | `DOWNLOAD_STALL_SECONDS` | `180` | A download that receives nothing for this long is stopped and retried |
 | `DOWNLOAD_PLAYLIST_MAX` | `200` | Most entries taken from one playlist or channel link |
@@ -125,6 +126,8 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `CORS_ORIGIN` | | Other websites allowed to call Trove's API from a browser (default: none; the AI connector's endpoints are open to any origin, with a token) |
 
 The server refuses to start if `MASTER_KEY` or `JWT_SECRET` is missing or invalid, and warns you if they are still the example values. Behind a reverse proxy, allow large request bodies (e.g. nginx `client_max_body_size 1g;`).
+
+On Linux, set `MALLOC_ARENA_MAX=2` in the server's environment (systemd `Environment=`, Docker `-e`, not `.env`: it must be there before Node starts). Without it, memory freed after making photo thumbnails or other bursts of work often stays counted against the process. Server settings → Dashboard shows where the memory goes.
 
 ## ⬆️ Upgrading
 

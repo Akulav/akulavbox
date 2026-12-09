@@ -97,7 +97,7 @@ The other apps (`/docs`, `/budget`, `/tasks`) use the same sign-in through the H
 | DELETE | `/api/admin/users/:id` | Deletes the account and all of its data |
 | PATCH | `/api/admin/users/:id/password` · `/quota` · `/role` · `/username` | `{ newPassword }` · `{ quota }` · `{ role }` · `{ username }` (they stay signed in) |
 | POST | `/api/admin/users/:id/signout` | Revokes every session |
-| GET | `/api/admin/system` | Disk `{ total, free, used }`, storage breakdown, totals, overcommit, version, schema, Node, uptime (`?fresh=1` re-measures) |
+| GET | `/api/admin/system` | Disk `{ total, free, used }`, storage breakdown, totals, overcommit, version, schema, Node, uptime, `memory` `{ rss, heap, heap_total, buffers, external }`, `work` `{ jobs: { <status>: n }, processes: [{ name, pid, rss }], encode_threads }` (`rss` only where the system tells it, Linux) (`?fresh=1` re-measures and looks at the download tools again) |
 | GET | `/api/admin/storage-check` | Files on disk vs. the database: `orphans` (no row), `missing` (row, no data), `usage` (drifted counters), with byte totals |
 | POST | `/api/admin/storage-check/clean` | `{ orphans?, missing?, usage? }` (all on by default) → `{ deleted, freed_bytes, recovered, repaired, removed_rows, usage_fixed }` |
 | GET | `/api/admin/activity?kind=&user=&q=&before=&limit=` | `{ items: [{ id, at, user_id, username, action, target, detail, ip, via }], next, keep_days }`, newest first. `kind`: `signin`, `failed`, `account`, `share`, `backup`, `server`, `change` (every change in the apps and AI tool calls), `ai` (what AI connectors did; `via` names the connector). `before=<next>` loads older rows |

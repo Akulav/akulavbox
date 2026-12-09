@@ -12,7 +12,13 @@ const config = require('../../../src/core/config');
 let sharpLib;
 function loadSharp() {
   if (sharpLib !== undefined) return sharpLib;
-  try { sharpLib = require('sharp'); sharpLib.cache(false); }
+  try {
+    sharpLib = require('sharp');
+    sharpLib.cache(false);
+    // libvips' own thread pool: a couple of threads per photo is plenty for a thumbnail, and each thread
+    // holds its own buffers (memory the process keeps, on Linux, long after the work is done)
+    sharpLib.concurrency(Math.min(2, os.cpus().length));
+  }
   catch (e) { sharpLib = null; console.warn('[thumbs] "sharp" is not installed. Run `npm install` for server-made photo thumbnails (the browser will make them meanwhile).'); }
   return sharpLib;
 }
@@ -20,7 +26,9 @@ function loadSharp() {
 const WIDTHS = [240, 480, 960];
 const MAX_SOURCE = 200 * 1024 * 1024;
 const cacheRoot = config.thumbsDir;
-const PARALLEL = Math.max(2, Math.min(6, os.cpus().length - 1));
+// Photos made at once. Each one holds its file and the decoded image (a 24 MP photo is ~70 MB of
+// pixels), so a big album opened cold used to cost hundreds of MB; two keep a grid filling quickly.
+const PARALLEL = 2;
 
 const pickWidth = (w) => {
   const n = parseInt(w, 10) || 480;
@@ -90,15 +98,25 @@ async function get(file, filePath, width, key) {
   if (!inflight.has(k)) {
     const job = gate(async () => {
       try {
-        const src = await readSource(file, filePath, key);
-        const base = sharp(src, { failOn: 'none', limitInputPixels: 268402689, animated: false }).rotate();
+        let src = await readSource(file, filePath, key);
         const meta = await sharp(src, { failOn: 'none' }).metadata();
         const swap = (meta.orientation || 1) >= 5;
         saveDims(file.id, file.owner_id, swap ? meta.height : meta.width, swap ? meta.width : meta.height);
-        // One decode, three sizes
-        const outs = await Promise.all(WIDTHS.map(w => base.clone()
-          .resize({ width: w, height: w * 3, fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: w <= 240 ? 68 : 74, effort: 2 }).toBuffer()));
+        // One decode, three sizes: the photo is decoded once, straight down to the largest thumbnail
+        // (JPEG shrinks while decoding), and the smaller ones come from those few pixels. Cloning the
+        // full-size pipeline would decode the whole photo once per size.
+        const top = WIDTHS[WIDTHS.length - 1];
+        const { data, info } = await sharp(src, { failOn: 'none', limitInputPixels: 268402689, animated: false }).rotate()
+          .resize({ width: top, height: top * 3, fit: 'inside', withoutEnlargement: true })
+          .raw({ depth: 'uchar' }).toBuffer({ resolveWithObject: true });
+        src = null; // the file itself isn't needed any more
+        const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
+        const outs = [];
+        for (const w of WIDTHS) {
+          outs.push(await sharp(data, raw)
+            .resize({ width: w, height: w * 3, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: w <= 240 ? 68 : 74, effort: 2 }).toBuffer());
+        }
         await fs.promises.mkdir(path.dirname(cachePath(file.owner_id, file.id, 240)), { recursive: true });
         await Promise.all(WIDTHS.map((w, i) => fs.promises.writeFile(cachePath(file.owner_id, file.id, w), encrypt(outs[i], key))));
         return true;

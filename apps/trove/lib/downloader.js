@@ -3,6 +3,7 @@ const hwenc = require('./hwenc');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { pipeline } = require('stream/promises');
 const db = require('../../../src/core/db');
@@ -32,6 +33,10 @@ const { guessMime } = require('./mime');
 const PARALLEL = Math.max(1, Number(process.env.DOWNLOAD_PARALLEL) || 3);
 // finished downloads allowed to wait for the AV1 encoder (each one sits on disk meanwhile)
 const ENCODE_BACKLOG = Math.max(1, Number(process.env.ENCODE_BACKLOG) || 4);
+// The CPU AV1 encoders take every core they see; half of them leaves the server (and the machine) usable
+// while a playlist converts. ENCODE_THREADS=0 gives them all.
+const CORES = os.availableParallelism ? os.availableParallelism() : os.cpus().length;
+const ENCODE_THREADS = process.env.ENCODE_THREADS === '0' ? 0 : Math.min(CORES, Math.max(1, Number(process.env.ENCODE_THREADS) || Math.ceil(CORES / 2)));
 // a tool that prints nothing for this long is stuck (a dead connection) and is stopped
 const STALL_MS = Math.max(5, Number(process.env.DOWNLOAD_STALL_SECONDS) || 180) * 1000;
 // AV1 is roughly half the size of H.264 at the same quality; VIDEO_AV1=off keeps whatever the site serves
@@ -78,8 +83,10 @@ const canAv1 = (t) => !!(t.hw || t.av1);
 /** ffmpeg arguments for an AV1 encode: { input, output } (the GPU's when there is one), or null */
 function av1Args(t, { keyframes = false } = {}) {
   if (t.hw) return hwenc.argsFor(t.hw);
-  if (t.av1 === 'libsvtav1') return { input: [], output: ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35', ...(keyframes ? ['-g', '240'] : []), '-pix_fmt', 'yuv420p'] };
-  if (t.av1 === 'libaom-av1') return { input: [], output: ['-c:v', 'libaom-av1', '-crf', '34', '-b:v', '0', '-cpu-used', '8', '-row-mt', '1', '-pix_fmt', 'yuv420p'] };
+  // the decoder's threads are capped too (-threads before -i), not only the encoder's
+  const cap = ENCODE_THREADS ? ['-threads', String(ENCODE_THREADS)] : [];
+  if (t.av1 === 'libsvtav1') return { input: cap, output: ['-c:v', 'libsvtav1', '-preset', '8', '-crf', '35', ...(keyframes ? ['-g', '240'] : []), ...(ENCODE_THREADS ? ['-svtav1-params', `lp=${ENCODE_THREADS}`] : []), '-pix_fmt', 'yuv420p'] };
+  if (t.av1 === 'libaom-av1') return { input: cap, output: ['-c:v', 'libaom-av1', '-crf', '34', '-b:v', '0', '-cpu-used', '8', '-row-mt', '1', ...cap, '-pix_fmt', 'yuv420p'] };
   return null;
 }
 function describe(ytdlp, ffmpeg, ytOut, helpOut, ffOut, encOut) {
@@ -109,13 +116,14 @@ function detect(force = false) {
  * the installer use it, so no request waits on yt-dlp (slow to start) or ffmpeg.
  */
 let detecting = null;
-function detectAsync() {
+function detectAsync({ gpu = true } = {}) {
   if (detecting) return detecting;
   const { ytdlp, ffmpeg } = installer.paths();
   detecting = Promise.all([execTextAsync(ytdlp, ['--version']), execTextAsync(ytdlp, ['--help'], 30000), execTextAsync(ffmpeg, ['-version']), execTextAsync(ffmpeg, ['-hide_banner', '-encoders'])])
     .then(async ([yt, help, ff, enc]) => {
       // a GPU that encodes AV1 is tried once here, off the event loop (hwenc.js)
-      const hw = ff ? await hwenc.pick(ffmpeg, enc) : null;
+      // a refresh from Server settings keeps the one already found (the test encodes take a while)
+      const hw = !ff ? null : gpu || tools?.ffmpeg !== ffmpeg ? await hwenc.pick(ffmpeg, enc) : tools?.hw ?? null;
       tools = { ...describe(ytdlp, ffmpeg, yt, help, ff, enc), hw };
       return tools;
     })
@@ -321,12 +329,18 @@ function clearFinished(ownerId) {
 }
 
 // --- running tools -------------------------------------------------------------
+/** Downloads, encodes and probes run below normal priority: a page request never waits behind them */
+function lowPriority(child) {
+  try { if (child.pid) os.setPriority(child.pid, 10); } catch (e) { /* not allowed here: normal priority */ }
+  return child;
+}
 /** Spawn a tool for a job; resolves with stdout (or streams lines to onLine), rejects with the last error line */
 function spawnFor(jobId, bin, args, { onLine, name, stallMs = 0 } = {}) {
   const [cmd, pre] = command(bin);
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, [...pre, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = lowPriority(spawn(cmd, [...pre, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }));
     running.set(jobId, child);
+    child.akbName = name;
     let out = '', err = '', buf = '';
     // watchdog: no output at all for stallMs means a dead connection, not slow progress
     let stalled = false, timer = null;
@@ -867,14 +881,16 @@ async function encodeAv1(job, work) {
 // --- codec of videos added before 3.1, or uploaded by hand -------------------------
 // ffprobe reads the decrypted stream from a pipe (no plain copy on disk). One video at
 // a time, in the background; a file it can't read is marked '' so it isn't tried again.
-let probing = false, probeTimer = null;
+let probing = false, probeTimer = null, probeChild = null;
 function probeStream(stream) {
   const t = detect();
   return new Promise((resolve) => {
     const [cmd, pre] = command(t.ffprobe);
     // the size comes along in the same read, so browsers needn't fetch the video to measure it
-    const child = spawn(cmd, [...pre, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', 'pipe:0'],
-      { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const child = lowPriority(spawn(cmd, [...pre, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', 'pipe:0'],
+      { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }));
+    probeChild = child;
+    child.on('close', () => { if (probeChild === child) probeChild = null; });
     let out = '';
     const timer = setTimeout(() => child.kill(), 5 * 60 * 1000);
     child.stdout.on('data', (d) => { out += d; });
@@ -922,4 +938,13 @@ function resume() {
   probeSoon();
 }
 
-module.exports = { status, detect, detectAsync, checkUrl, checkLink, KINDS, addJob, addConversions, addTrim, addAv1, addInternal, isInternal, listJobs, cancel, clearFinished, pump, resume, toAv1, probeMissing, probeSoon, PLAYLIST_MAX, CONVERT_RE };
+/** What the downloader is doing now, for Server settings: jobs by status and the tools running for them */
+const openJobs = db.prepare(`SELECT status, COUNT(*) AS n FROM downloads WHERE status IN (${ACTIVE_SQL}) GROUP BY status`);
+function work() {
+  const live = (c) => c && c.pid && c.exitCode === null && c.signalCode === null;
+  const processes = [...running.values()].filter(live).map((c) => ({ name: c.akbName || 'tool', pid: c.pid }));
+  if (live(probeChild)) processes.push({ name: 'ffprobe', pid: probeChild.pid });
+  return { jobs: Object.fromEntries(openJobs.all().map((r) => [r.status, r.n])), processes, encode_threads: ENCODE_THREADS || CORES };
+}
+
+module.exports = { status, work, detect, detectAsync, checkUrl, checkLink, KINDS, addJob, addConversions, addTrim, addAv1, addInternal, isInternal, listJobs, cancel, clearFinished, pump, resume, toAv1, probeMissing, probeSoon, PLAYLIST_MAX, CONVERT_RE };

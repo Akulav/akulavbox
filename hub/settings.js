@@ -59,6 +59,7 @@ function renderDashboard() {
       <dl class="kv">${stats.map(([i, k, v]) => `<div><dt>${icon(i)}${esc(k)}</dt><dd title="${esc(v)}">${esc(v)}</dd></div>`).join('')}</dl>
       <p class="note" style="margin-top:14px">Measured ${esc(ago(s.measured_at))}. The trash keeps items ${s.trash_days} days.</p>
     </section>
+    ${memoryHtml(s)}
     ${dl && dl.enabled ? `<section class="panel sect">
       <div class="sect-head"><h2>${ic('download', 18)} Link downloader</h2>
         <span class="chip ${dl.available ? 'chip-ok' : dl.installing ? 'chip-accent' : 'chip-danger'}">${dl.available ? 'Ready' : dl.installing ? 'Installing' : 'Not available'}</span></div>
@@ -74,6 +75,31 @@ function renderDashboard() {
         <small>${plural(users.length, 'account')}. Create accounts, reset passwords, and change roles and storage in the Admin console.</small></div>
       <a href="/admin" class="btn btn-primary">${icon('shield')}Open the Admin console</a>
     </section>`;
+}
+
+const JOB_LABEL = { queued: 'queued', probing: 'starting', downloading: 'downloading', encode_wait: 'waiting for the encoder', converting: 'converting', processing: 'saving' };
+
+/** Where the server's memory goes, and the downloader's tools (processes of their own) */
+function memoryHtml(s) {
+  const m = s.memory;
+  if (!m) return '';
+  const w = s.work || { jobs: {}, processes: [] };
+  const other = Math.max(0, m.rss - m.heap_total - m.buffers);
+  const parts = [['JavaScript', m.heap_total, '#5b9dff'], ['Buffers (files being worked on)', m.buffers, '#E8A33D'], ['Libraries and allocator', other, '#868d9c']];
+  const toolsRss = w.processes.reduce((n, p) => n + (p.rss || 0), 0);
+  const jobs = Object.entries(w.jobs).filter(([, n]) => n > 0);
+  return `<section class="panel sect">
+    <div class="sect-head"><h2>${ic('activity', 18)} Memory and background work</h2></div>
+    <p><span class="big-num num">${formatBytes(m.rss)}</span> <span class="muted">used by AkulavBox${toolsRss ? `, plus ${formatBytes(toolsRss)} by its tools` : ''}</span></p>
+    <div class="stack" role="img" aria-label="Memory: ${formatBytes(m.rss)}">${parts.map(([, b, c]) => `<span style="width:${m.rss ? (b / m.rss) * 100 : 0}%;background:${c}"></span>`).join('')}</div>
+    <ul class="parts">${parts.map(([label, b, c]) => `<li><span class="dot" style="background:${c}"></span><span>${esc(label)}</span><span class="num muted">${formatBytes(b)}</span></li>`).join('')}</ul>
+    <hr class="divider">
+    ${jobs.length || w.processes.length ? `<ul class="list">
+      ${jobs.length ? `<li>${icon('download')}<span class="grow">Downloads: ${esc(jobs.map(([k, n]) => `${n} ${JOB_LABEL[k] || k}`).join(', '))}</span></li>` : ''}
+      ${w.processes.map((p) => `<li>${icon('terminal')}<span class="grow mono" style="font-size:12.5px">${esc(p.name)} <span class="faint">pid ${p.pid}</span></span><span class="side num">${p.rss ? formatBytes(p.rss) : ''}</span></li>`).join('')}
+    </ul>` : '<p class="muted" style="font-size:13px">Nothing is running in the background.</p>'}
+    <p class="note">Downloads, AV1 conversions and video checks run at low priority; the CPU encoder uses ${w.encode_threads} thread${w.encode_threads === 1 ? '' : 's'} (ENCODE_THREADS).${/linux/i.test(s.platform) ? ' On Linux, memory freed after a burst of work (photos, uploads) can stay counted here; setting MALLOC_ARENA_MAX=2 for the server lets more of it go back.' : ''}</p>
+  </section>`;
 }
 
 // the tools install in the background on the server: re-check until they finish

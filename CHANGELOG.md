@@ -2,6 +2,17 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 9.1.0 (2026-12-09)
+
+### Added
+- **Memory and background work** in Server settings → Dashboard: how much memory AkulavBox uses and where it goes (JavaScript, buffers, libraries), the downloads that are open by status, and the tools running for them (yt-dlp, ffmpeg, ffprobe) with their own memory on Linux. `GET /api/admin/system` returns it as `memory` and `work`.
+- `ENCODE_THREADS`: how many threads the CPU AV1 encoder may use (default half the cores, `0` for all).
+
+### Fixed
+- **Less CPU while nobody is looking.** Downloads, AV1 conversions, video checks and tool updates now run below normal priority, and the CPU AV1 encoder no longer takes every core, so a playlist converting in the background doesn't slow the server or the machine.
+- **Much less memory for photo thumbnails.** Each photo is decoded once, straight down to thumbnail size, instead of once per size at full resolution, and two photos are made at a time instead of up to six. Opening a large album for the first time no longer pushes the server to hundreds of MB more.
+- Refresh in Server settings no longer freezes the server for a few seconds: it looked at yt-dlp and ffmpeg synchronously, holding every other request (and it did so every 3 seconds while the tools were installing).
+
 ## 9.0.0 (2026-12-03)
 
 ### Changed
