@@ -101,18 +101,33 @@ async function run({ request } = {}) {
   } finally { state.running = false; }
 }
 
-function tick() {
+let timer = null, started = false;
+/**
+ * Sleeps until the next run is due, at most an hour at a time (a clock that moved, summer time), and
+ * not at all while scheduled backups are off: it used to wake up every minute to look. Every run sets
+ * backup.last, ok or not, so the next due time is always ahead afterwards.
+ */
+function arm(ms) {
+  clearTimeout(timer); timer = null;
+  if (!started) return;
   const due = dueAt();
-  if (due && !state.running && Date.now() >= due.getTime()) run().catch(() => { /* recorded */ });
+  if (!due) return;
+  timer = setTimeout(tick, ms ?? Math.min(Math.max(due.getTime() - Date.now(), 1000), 3600e3));
+  timer.unref();
+}
+function tick() {
+  timer = null;
+  const due = dueAt();
+  if (due && !state.running && Date.now() >= due.getTime()) run().catch(() => { /* recorded */ }).finally(() => arm());
+  else if (state.running) arm(60e3); // a run started by hand: look again after it
+  else arm();
 }
 
-let timer = null;
-/** Server only: checks every minute whether a run is due */
+/** Server only: runs scheduled backups when they are due */
 function start() {
-  if (timer) return;
-  timer = setInterval(tick, 60e3);
-  timer.unref();
-  setTimeout(tick, 15e3).unref(); // a slot missed while the server was off
+  if (started) return;
+  started = true;
+  arm(15e3); // a slot missed while the server was off
 }
 
 /** For Admin: everything but the passphrase itself */
@@ -169,6 +184,7 @@ function save(input) {
   // turning it on (or changing when) starts counting from now, not from the last run long ago
   if (next.enabled && (!s.enabled || next.every !== s.every || next.hour !== s.hour || next.weekday !== s.weekday)) next.saved_at = new Date().toISOString();
   settings.set(KEY, next);
+  arm(); // on, off, or another time
   return status();
 }
 

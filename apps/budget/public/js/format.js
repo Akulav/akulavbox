@@ -31,7 +31,7 @@ export function parseDate(iso) {
 }
 export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** The date-fns patterns Florin uses: yyyy yy MMMM MMM MM dd d EEEE EEE */
+/** The date-fns patterns Purse uses: yyyy yy MMMM MMM MM dd d EEEE EEE */
 export function formatDate(d, pattern) {
   return pattern.replace(/yyyy|yy|MMMM|MMM|MM|dd|d|EEEE|EEE/g, (t) => {
     switch (t) {

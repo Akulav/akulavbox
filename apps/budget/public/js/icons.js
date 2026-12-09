@@ -1,4 +1,4 @@
-// Florin's icons (for <Icon>, hub/vue/icon.js), <CategoryIcon icon="coffee" color="#2a78d6" /> and the logo.
+// Purse's icons (for <Icon>, hub/vue/icon.js), <CategoryIcon icon="coffee" color="#2a78d6" /> and the logo.
 import { Icon, addIcons } from '/hub/vue/icon.js';
 import { PATHS, CATEGORY_ICON_NAMES } from './icon-paths.js';
 
@@ -28,7 +28,7 @@ export const CategoryIcon = {
 let logoSeq = 0;
 export const LogoMark = {
   props: { size: { type: Number, default: 32 } },
-  data: () => ({ gid: `florin-g-${++logoSeq}` }),
+  data: () => ({ gid: `purse-g-${++logoSeq}` }),
   template: /*html*/ `
     <svg :width="size" :height="size" viewBox="0 0 64 64" aria-hidden="true">
       <defs>
@@ -38,9 +38,10 @@ export const LogoMark = {
         </linearGradient>
       </defs>
       <rect width="64" height="64" rx="16" :fill="'url(#' + gid + ')'" />
-      <circle cx="49.5" cy="14.5" r="5.5" fill="#f3b93b" />
-      <path d="M41 16.5c-2.6-2.4-8.6-2.6-10.4 3.4L24.4 46c-1.4 5.6-6.4 6.2-9 4" fill="none" stroke="#fff" stroke-width="5.4" stroke-linecap="round" />
-      <path d="M20 31.5h17" fill="none" stroke="#fff" stroke-width="5.4" stroke-linecap="round" />
+      <circle cx="26" cy="16" r="6.5" fill="#f3b93b" />
+      <path d="M50 30v-3a5 5 0 0 0-5-5H18a6 6 0 0 0-6 6v16a6 6 0 0 0 6 6h27a5 5 0 0 0 5-5v-3" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M53 30h-9a6 6 0 0 0 0 12h9z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round" />
+      <circle cx="44.5" cy="36" r="2.6" fill="#fff" />
     </svg>`,
 };
 
@@ -50,7 +51,7 @@ export const Logo = {
   template: /*html*/ `
     <span class="inline-flex items-center gap-2.5">
       <LogoMark :size="size" />
-      <span class="font-display text-[19px] font-extrabold tracking-tight text-ink">Florin</span>
+      <span class="font-display text-[19px] font-extrabold tracking-tight text-ink">Purse</span>
     </span>`,
 };
 

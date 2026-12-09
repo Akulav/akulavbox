@@ -54,8 +54,8 @@ export default {
     const toc = ref([]);
     const chapter = ref('');
     const pct = ref(null);
-    const appTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-    const theme = ref(storage.read('akulavReaderTheme') || appTheme);
+    // the page colour of the book (light, sepia or dark) is a reading choice of its own; the app is always dark
+    const theme = ref(storage.read('akulavReaderTheme') || 'dark');
     const fontSize = ref(parseInt(storage.read('akulavReaderFont'), 10) || 100);
     const bg = ref('');
     let book = null, rendition = null, saveTimer = null, alive = true;

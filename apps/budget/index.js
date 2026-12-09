@@ -1,5 +1,5 @@
 'use strict';
-// Florin (/budget): expenses and income in any currency, with budgets and charts. A Fastify plugin of
+// Purse (/budget): expenses and income in any currency, with budgets and charts. A Fastify plugin of
 // the AkulavBox server; data in DATA_DIR/budget/florin.db, accounts from AkulavBox.
 // The page (public/) is Vue 3 with string templates and Tailwind compiled by the server (src/core/tailwind.js), like the rest
 // of AkulavBox: no build step. Its headers, API scope and page come from src/core/vue-app.js.
@@ -42,7 +42,7 @@ module.exports = async function budget(app, opts) {
     csrfName: 'florin',
     routes: async (api) => {
       api.get('/health', async () => ({ ok: true, version: VERSION }));
-      api.get('/config', async () => ({ appName: 'Florin', version: VERSION, defaultCurrency: getSetting('default_currency') ?? 'EUR' }));
+      api.get('/config', async () => ({ appName: 'Purse', version: VERSION, defaultCurrency: getSetting('default_currency') ?? 'EUR' }));
       api.get('/currencies', async () => ({ currencies: db.prepare('SELECT code, name, rate, updated_at AS updatedAt, source FROM rates ORDER BY code').all() }));
       api.register(require('./server/routes/auth.js'), { prefix: '/auth' });
       // everything else needs a signed-in account (and /admin an admin)

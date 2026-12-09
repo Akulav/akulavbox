@@ -162,7 +162,7 @@ export default {
       </div>
 
       <Card v-if="empty">
-        <EmptyState icon="receipt" title="Your dashboard is waiting" message="Add your first expense and Florin will start drawing your spending picture.">
+        <EmptyState icon="receipt" title="Your dashboard is waiting" message="Add your first expense and Purse will start drawing your spending picture.">
           <Btn icon="plus" @click="add">Add first transaction</Btn>
         </EmptyState>
       </Card>

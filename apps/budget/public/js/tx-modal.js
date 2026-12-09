@@ -4,7 +4,7 @@ import { store, bump, toast, closeTransaction } from './store.js';
 import { money, todayISO } from './format.js';
 import { CategoryIcon } from './icons.js';
 
-const LAST_CURRENCY_KEY = 'florin-last-currency';
+const LAST_CURRENCY_KEY = 'florin-last-currency'; // kept from the app's first name, so browsers remember it
 const lastCurrency = () => {
   try {
     return localStorage.getItem(LAST_CURRENCY_KEY);

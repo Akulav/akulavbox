@@ -1,4 +1,4 @@
-// <Icon name="plus" :size="16" />: Lucide icons (ISC) as inline SVG. Shared by the Vue apps (Florin,
+// <Icon name="plus" :size="16" />: Lucide icons (ISC) as inline SVG. Shared by the Vue apps (Purse,
 // Tasks); each registers the icons it uses with addIcons() before mounting.
 import { h } from 'vue';
 

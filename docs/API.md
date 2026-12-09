@@ -129,7 +129,7 @@ Cookie sign-in. Changes (anything but GET) must come from the same origin. `:sto
 | GET · POST | `/docs/api/s/:store/export` · `/import` | A `.anscbackup` of the space · the archive as the request body (`application/octet-stream`), replacing the space |
 | GET · POST | `/docs/api/audit` · `/docs/api/audit/prune` | The account's activity log (90 days) · `{ until: 'YYYY-MM-DD' }` |
 
-## Florin (`/budget`)
+## Purse (`/budget`)
 
 Cookie sign-in. Changes need the header `X-Requested-With: florin`.
 
@@ -174,7 +174,7 @@ Lets an AI app read, and when allowed change, every app of an account. Calls car
 | GET | `/api/connector/tools` | The same tools for plain HTTP: `{ account, connector, tools: [{ name, title, description, inputSchema, annotations }] }` |
 | POST | `/api/connector/tools/:name` | The tool's arguments as the body → `{ result }`, or 400 `{ error }` |
 
-The tools (`akulavbox_account` and `akulavbox_changes`, the account's change log for the apps the token may read, always; the others by app): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash`; `docs_categories`, `docs_list`, `docs_get`, `docs_read_file`, `docs_create`, `docs_update`, `docs_delete`; `florin_categories`, `florin_transactions`, `florin_month`, `florin_trend`, `florin_add_transaction`, `florin_update_transaction`, `florin_delete_transaction`; `tick_lists`, `tick_list_tasks`, `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task`, `tick_create_list`. Each calls the app's own route in the process, as the account.
+The tools (`akulavbox_account` and `akulavbox_changes`, the account's change log for the apps the token may read, always; the others by app): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash`; `docs_categories`, `docs_list`, `docs_get`, `docs_read_file`, `docs_create`, `docs_update`, `docs_delete`; `purse_categories`, `purse_transactions`, `purse_month`, `purse_trend`, `purse_add_transaction`, `purse_update_transaction`, `purse_delete_transaction`; `tick_lists`, `tick_list_tasks`, `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task`, `tick_create_list`. Each calls the app's own route in the process, as the account.
 
 The account's connectors (signed in, `Authorization` with the session token as for the rest of `/api`):
 

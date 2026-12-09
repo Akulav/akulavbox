@@ -1,4 +1,4 @@
-// Building blocks shared by the Vue apps (Florin, Tasks): buttons, cards, dialogs, … They use the
+// Building blocks shared by the Vue apps (Purse, Tasks): buttons, cards, dialogs, … They use the
 // Tailwind token names every such app defines (brand, ink, surface, line; see hub/vue/base.css).
 import { Icon } from './icon.js';
 

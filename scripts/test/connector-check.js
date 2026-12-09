@@ -32,7 +32,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   ok(note.status === 202, 'MCP: notifications get 202');
   const tl = (await json(await mcp('tools/list', {})))?.result?.tools || [];
   const names = tl.map((t) => t.name);
-  ok(['akulavbox_account', 'trove_write_text_file', 'docs_create', 'florin_add_transaction', 'tick_add_task'].every((n) => names.includes(n)) && !names.some((n) => n.startsWith('koma_')),`MCP: ${names.length} tools, for every app (read-only where it is read-only)`);
+  ok(['akulavbox_account', 'trove_write_text_file', 'docs_create', 'purse_add_transaction', 'tick_add_task'].every((n) => names.includes(n)) && !names.some((n) => n.startsWith('koma_')),`MCP: ${names.length} tools, for every app (read-only where it is read-only)`);
   ok(tl.every((t) => t.inputSchema?.type === 'object' && typeof t.annotations?.readOnlyHint === 'boolean'), 'every tool has an input schema and read-only/destructive hints');
   ok((await json(await mcp('nope/nope', {})))?.error?.code === -32601, 'MCP: unknown methods are a JSON-RPC error');
 
@@ -47,9 +47,9 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   const task = data(await call('tick_add_task', { title: 'Call the bank', due_date: '2026-12-01', priority: 'high', tags: ['admin'] }))?.task;
   const done = data(await call('tick_complete_task', { id: task?.id }))?.task;
   ok(task?.id && task.priority === 'high' && done?.status === 'done', 'Tick: add a task and tick it off');
-  const txn = data(await call('florin_add_transaction', { amount: 9.5, currency: 'eur', payee: 'Check café', category: 'dining' }))?.transaction;
-  ok(txn?.amount === 9.5 && txn.category === 'Dining out', 'Florin: add an expense, with the category found by name', JSON.stringify(txn));
-  ok((await call('florin_add_transaction', { amount: 1, category: 'no such thing' }))?.isError, 'Florin: an unknown category is explained');
+  const txn = data(await call('purse_add_transaction', { amount: 9.5, currency: 'eur', payee: 'Check café', category: 'dining' }))?.transaction;
+  ok(txn?.amount === 9.5 && txn.category === 'Dining out', 'Purse: add an expense, with the category found by name', JSON.stringify(txn));
+  ok((await call('purse_add_transaction', { amount: 1, category: 'no such thing' }))?.isError, 'Purse: an unknown category is explained');
   const doc = data(await call('docs_create', { space: 'work', title: 'Contract from the AI', date: '2026-03-04', number: 'C-7' }));
   ok(doc?.id && data(await call('docs_list', { space: 'work', query: 'contract from' }))?.documents?.[0]?.number === 'C-7', 'e-Management: add a document and find it');
   ok(data(await call('docs_delete', { space: 'work', id: doc?.id }))?.ok === true, 'e-Management: delete it');
@@ -107,7 +107,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   ok(/^akb_/.test(tok?.access_token || '') && /^akbr_/.test(tok.refresh_token || '') && tok.token_type === 'Bearer' && tok.expires_in > 0, 'OAuth: the code becomes an access and a refresh token', JSON.stringify(tok)?.slice(0, 120));
   ok((await tokenReq({ grant_type: 'authorization_code', code: code2, redirect_uri: q.redirect_uri, client_id: client.client_id, code_verifier: verifier })).status === 400, 'OAuth: a code works only once');
   const oTools = ((await json(await mcp('tools/list', {}, tok.access_token)))?.result?.tools || []).map((t) => t.name);
-  ok(oTools.includes('tick_add_task') && oTools.includes('trove_list_folder') && !oTools.includes('trove_write_text_file') && !oTools.includes('florin_categories'), 'OAuth: the app gets exactly what was approved');
+  ok(oTools.includes('tick_add_task') && oTools.includes('trove_list_folder') && !oTools.includes('trove_write_text_file') && !oTools.includes('purse_categories'), 'OAuth: the app gets exactly what was approved');
   const ref = await json(await tokenReq({ grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: client.client_id }));
   ok(ref?.access_token && ref.access_token !== tok.access_token && (await mcp('ping', {}, tok.access_token)).status === 401 && (await mcp('ping', {}, ref.access_token)).status === 200, 'OAuth: refreshing gives a new pair and retires the old token');
   const denied = await api('/api/oauth/approve', { method: 'POST', body: { ...q, deny: true } });

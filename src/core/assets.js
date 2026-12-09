@@ -2,7 +2,7 @@
 // <prefix>~<revision>/<path>, cached for a year, gzipped once in memory.
 //
 // One revision for the whole server: a hash of every asset file's path, size and date (the hub, Trove,
-// e-Management, Florin, Tick, and Vue and Tailwind from node_modules). Pages are sent with their asset
+// e-Management, Purse, Tick, and Vue and Tailwind from node_modules). Pages are sent with their asset
 // URLs rewritten to it (attributes, the import map), and so are the absolute imports inside the scripts
 // (`from '/docs/js/state.js'`, '/hub/vendor/vue.js'); relative imports stay under the same revision on
 // their own. So a reload costs no request for an unchanged file, and a browser can never mix an old

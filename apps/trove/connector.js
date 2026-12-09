@@ -42,7 +42,7 @@ const TROVE_TOOLS = [
     input: { section: { type: 'string', enum: Object.keys(SECTIONS) }, limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 }, query: { type: 'string', description: 'Only items whose name or details contain this' } },
     required: ['section'],
     run: async (ctx, a) => {
-      const section = SECTIONS[a.section];
+      const section = Object.hasOwn(SECTIONS, String(a.section)) ? SECTIONS[a.section] : null;
       if (!section) throw new ToolError('section must be photos, music, videos or books.');
       const d = await ctx.call('box', 'GET', `/api/library/${section}`);
       const q = str(a.query, 200).toLowerCase();

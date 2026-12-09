@@ -95,8 +95,9 @@ module.exports = async function (fastify) {
   fastify.addHook('onReady', async () => {
     dl.detectAsync().then(() => {
       dl.resume();
-      // fetch yt-dlp and ffmpeg in the background on first start; queued downloads begin once they're in
-      if (!dl.status().available || !dl.status().ffmpeg) tools.ensure().then(() => dl.detectAsync()).then(() => dl.pump());
+      // fetch yt-dlp and ffmpeg in the background on first start, unless AUTO_INSTALL_TOOLS=0 (it used to
+      // download them anyway); queued downloads begin once they're in
+      if (tools.auto && (!dl.status().available || !dl.status().ffmpeg)) tools.ensure().then(() => dl.detectAsync()).then(() => dl.pump());
       tools.start();
     }).catch((e) => console.warn(`[downloads] ${e.message}`));
   });

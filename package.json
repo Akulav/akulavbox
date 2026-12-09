@@ -1,7 +1,7 @@
 {
   "name": "akulavbox",
-  "version": "9.1.1",
-  "description": "A self-hosted personal cloud: one account and one storage space for Trove (encrypted files and media), e-Management, Florin and Tick, with an AI connector (MCP).",
+  "version": "10.0.0",
+  "description": "A self-hosted personal cloud: one account and one storage space for Trove (encrypted files and media), e-Management, Purse and Tick, with an AI connector (MCP).",
   "author": "Akulav",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,

@@ -74,6 +74,7 @@ const STEPS = [
 
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+sqlite.releaseOnIdle(db);
 sqlite.runSteps(db, STEPS, { describe: (n) => `Tasks database migration ${n}` });
 
 /** Run fn inside a transaction */

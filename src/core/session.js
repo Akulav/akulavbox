@@ -1,5 +1,4 @@
 const crypto = require('crypto');
-const config = require('./config');
 const auth = require('./auth');
 
 // ---------------------------------------------------------------------------
@@ -34,10 +33,10 @@ function parseCookies(header) {
 /** The raw Node request of a Fastify request (or a raw request itself) */
 const rawOf = (req) => req.raw || req;
 
+/** HTTPS to the browser: Fastify's request.protocol believes X-Forwarded-Proto only from a trusted proxy (TRUST_PROXY) */
 function isHttps(req) {
-  const r = rawOf(req);
-  if (r.socket && r.socket.encrypted) return true;
-  return config.trustProxy && String(r.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+  if (req.raw) return req.protocol === 'https';
+  return Boolean(req.socket && req.socket.encrypted);
 }
 
 const read = (req) => parseCookies(rawOf(req).headers.cookie)[COOKIE] || null;

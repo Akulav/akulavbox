@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fast static checks (CI runs them before the end-to-end test; run them yourself with `npm run lint`):
 //   - every backend and browser file parses (src/, scripts/, apps/, hub/)
-//   - AkulavBox's and Florin's index.html keep the import map above the module preloads,
+//   - AkulavBox's and Purse's index.html keep the import map above the module preloads,
 //     and every module has a <link rel="modulepreload">
 //   - package.json, package-lock.json and CHANGELOG.md agree on the version
 // No dependencies and no network.
@@ -39,7 +39,7 @@ const check = (file, asModule) => {
 const backend = [...walk(path.join(root, 'src')), ...walk(path.join(root, 'scripts')), ...walk(path.join(root, 'test')), ...walk(path.join(root, 'apps'), [], NOT_BACKEND)];
 const trovePage = path.join(root, 'apps', 'trove', 'public');
 const frontend = walk(trovePage);
-// browser modules of the launcher, the Admin console, e-Management, Florin and Tick
+// browser modules of the launcher, the Admin console, e-Management, Purse and Tick
 // (hub/lib/ holds third-party builds, served as they are: not ours to check)
 const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/]lib([\\/]|$)/),...walk(path.join(root, 'apps', 'documents', 'public')), ...walk(path.join(root, 'apps', 'budget', 'public')), ...walk(path.join(root, 'apps', 'tasks', 'public'))];
 for (const f of backend) check(f, false);
@@ -56,7 +56,7 @@ for (const f of backend) {
   });
 }
 
-// 2. AkulavBox's and Florin's index.html: the import map must come first, and every module needs a
+// 2. AkulavBox's and Purse's index.html: the import map must come first, and every module needs a
 //    preload (`base` is the URL the folder is served at)
 function checkPreloads(dir, base, modules, { importMap = true } = {}) {
   const name = `${rel(dir)}/index.html`;
@@ -79,8 +79,8 @@ function checkPreloads(dir, base, modules, { importMap = true } = {}) {
   }
 }
 checkPreloads(trovePage, '/', frontend);
-const florin = path.join(root, 'apps', 'budget', 'public');
-checkPreloads(florin, '/budget/', walk(florin));
+const purse = path.join(root, 'apps', 'budget', 'public');
+checkPreloads(purse, '/budget/', walk(purse));
 const tasks = path.join(root, 'apps', 'tasks', 'public');
 checkPreloads(tasks, '/tasks/', walk(tasks));
 

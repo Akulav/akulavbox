@@ -18,7 +18,7 @@ const fastify = require('fastify')({
     level: config.logLevel,
     serializers: { req: (req) => ({ method: req.method, url: redact(req.url), remoteAddress: req.ip }) },
   },
-  trustProxy: process.env.TRUST_PROXY === '1',
+  trustProxy: config.trustProxy, // a proxy on this machine by default (core/config.js)
   // big uploads (files, backups) on slow connections need time
   requestTimeout: 0,
 });
@@ -26,6 +26,8 @@ fastify.server.requestTimeout = 0;
 fastify.server.headersTimeout = 60_000;
 
 const db = require('./core/db');
+// counts requests in flight, so a quiet server can give memory back (core/idle.js); before the apps
+require('./core/idle').hook(fastify);
 const session = require('./core/session');
 const apps = require('./core/apps');
 const instance = require('./core/instance');
@@ -56,7 +58,7 @@ fastify.addHook('onSend', async (request, reply, payload) => {
   if (!reply.hasHeader('Content-Security-Policy') && /^text\/html/.test(String(reply.getHeader('content-type') || ''))) {
     reply.header('Content-Security-Policy', "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
   }
-  // over HTTPS (directly, or behind a proxy with TRUST_PROXY=1), browsers never fall back to plain http
+  // over HTTPS (directly, or behind a trusted proxy that says so), browsers never fall back to plain http
   if (!reply.hasHeader('Strict-Transport-Security') && session.isHttps(request)) reply.header('Strict-Transport-Security', 'max-age=31536000');
   // nothing in the app needs these (calls were removed in 3.0)
   reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
@@ -115,7 +117,7 @@ fastify.register(require('./modules/console'));
 fastify.register(require('./modules/connector'));
 fastify.register(require('./modules/user'));
 
-// The apps: Trove (/box/ and /api/…), e-Management (/docs), Florin (/budget) and Tick (/tasks)
+// The apps: Trove (/box/ and /api/…), e-Management (/docs), Purse (/budget) and Tick (/tasks)
 require('../apps').load(fastify);
 
 // Errors nobody caught: client mistakes (bad JSON, too large, wrong type) keep their

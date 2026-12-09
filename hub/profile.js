@@ -1,7 +1,7 @@
 import { api, session, saveSession, toLogin, icon, lockup, esc, formatBytes, parseDbDate, avatar, accountMenu, madeBy, toast, dialog } from './common.js';
 
 // Profile (/profile): the AkulavBox account itself, for every app. Picture, username, password,
-// recent sign-ins, the shared storage space and the theme. What only one app has stays in that app's
+// recent sign-ins and the shared storage space. What only one app has stays in that app's
 // own settings (Trove settings: link download cookies, the XXX section, the background).
 
 const $ = (id) => document.getElementById(id);
@@ -167,14 +167,6 @@ async function signOutOthers() {
   if (r?.token) saveSession(r.token);
 }
 
-// ---------- theme ----------
-const THEMES = [['system', 'System', 'settings'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']];
-const themeNow = () => window.akbTheme?.get() || (() => { try { return localStorage.getItem('akulavTheme') || 'system'; } catch (e) { return 'system'; } })();
-function paintTheme() {
-  const cur = themeNow();
-  $('theme').innerHTML = THEMES.map(([id, label, ic]) => `<button type="button" role="radio" data-theme="${id}" aria-checked="${cur === id}" class="${cur === id ? 'on' : ''}">${icon(ic)}${label}</button>`).join('');
-}
-
 // ---------- start ----------
 async function main() {
   const s = session();
@@ -184,7 +176,7 @@ async function main() {
     $('boot').textContent = e.message;
     return;
   }
-  paintAccount(); paintSpace(); paintWeak(); paintTheme();
+  paintAccount(); paintSpace(); paintWeak();
   $('boot').remove();
   $('page').hidden = false;
   $('footer').innerHTML = madeBy();
@@ -201,13 +193,6 @@ async function main() {
   $('signout-others').innerHTML = `${icon('logout')}Sign out other devices`;
   $('signout-others').onclick = signOutOthers;
   $('logins-all').onclick = () => { allLogins = true; paintLogins(); };
-  $('theme').onclick = (e) => {
-    const b = e.target.closest('[data-theme]');
-    if (!b) return;
-    window.akbTheme?.set(b.dataset.theme);
-    paintTheme();
-  };
-  addEventListener('akb-theme', paintTheme);
   // files stored or removed in another open app: the storage card follows
   window.akbBus?.on('storage', async () => { try { me = { ...me, ...(await api('/api/user/profile')) }; paintSpace(); } catch (e) { /* next time */ } });
 

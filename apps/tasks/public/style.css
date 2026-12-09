@@ -1,26 +1,16 @@
 /* Tasks' violet and the few things Tailwind classes don't cover. The neutrals, fonts and shared
    classes are in /hub/vue/base.css, shared with the other Vue apps. */
 :root {
-  --brand: #7c3aed;
-  --brand-strong: #6d28d9;
-  --brand-soft: #f1ebfe;
-  --ring: rgb(124 58 237 / 0.3);
-  /* priority colours: none, low, medium, high */
-  --p0: #93a3a6;
-  --p1: #3b82f6;
-  --p2: #e7a727;
-  --p3: #e5484d;
-  --done: #22a06b; /* a done task's check */
-}
-.dark {
   --brand: #a78bfa;
   --brand-strong: #c4b5fd;
   --brand-soft: #251c3d;
   --ring: rgb(167 139 250 / 0.35);
+  /* priority colours: none, low, medium, high */
   --p0: #6b7f84;
   --p1: #60a5fa;
   --p2: #f0b840;
   --p3: #f87171;
+  --done: #22a06b; /* a done task's check */
 }
 
 /* the round check of a task, tinted by its priority */

@@ -1,4 +1,4 @@
-// Florin is served under /budget of the AkulavBox server; signing in happens on the server's /login page.
+// Purse is served under /budget of the AkulavBox server; signing in happens on the server's /login page.
 export const BASE = '/budget';
 export const API = `${BASE}/api`;
 
@@ -20,7 +20,7 @@ async function request(method, url, body) {
     credentials: 'same-origin',
     headers: {
       // the CSRF defence: the server refuses changes without it
-      'X-Requested-With': 'florin',
+      'X-Requested-With': 'florin', // the app's first name; the server checks this exact value
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,

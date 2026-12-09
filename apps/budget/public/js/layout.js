@@ -12,11 +12,11 @@ const NAV = [
   { to: '/categories', label: 'Categories & budgets', icon: 'shapes' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
 ];
-// The browser tab says where you are, like every app ("Transactions · Florin")
+// The browser tab says where you are, like every app ("Transactions · Purse")
 const PAGES = [...NAV, { to: '/admin', label: 'Admin' }];
 watchEffect(() => {
   const p = PAGES.find((n) => (n.end ? route.path === n.to : route.path === n.to || route.path.startsWith(`${n.to}/`)));
-  document.title = p ? `${p.label} · Florin` : 'Florin';
+  document.title = p ? `${p.label} · Purse` : 'Purse';
 });
 
 const Sidebar = {
@@ -46,7 +46,7 @@ const Sidebar = {
           {{ n.label }}
         </RouterLink>
       </nav>
-      <div class="mt-auto border-t border-line pt-3 px-2 text-[11px] text-ink-3">Florin v{{ store.config.version }}</div>
+      <div class="mt-auto border-t border-line pt-3 px-2 text-[11px] text-ink-3">Purse v{{ store.config.version }}</div>
     </div>`,
 };
 

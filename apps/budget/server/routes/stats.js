@@ -1,5 +1,5 @@
 'use strict';
-// Florin's numbers: the month at a glance (/overview), the last months (/trend) and patterns over a
+// Purse's numbers: the month at a glance (/overview), the last months (/trend) and patterns over a
 // range (/analytics). Amounts are stored in EUR (amount_eur) and shown in the account's currency (r).
 const { db, rateOf } = require('../db.js');
 const { HttpError, date, round2 } = require('../util.js');

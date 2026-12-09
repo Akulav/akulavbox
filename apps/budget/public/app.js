@@ -1,10 +1,10 @@
-// Florin (/budget): the page. Vue 3 with string templates and no build step, like the rest of
+// Purse (/budget): the page. Vue 3 with string templates and no build step, like the rest of
 // AkulavBox. Signed-out visitors were already sent to /login by the server.
 import { createApp } from 'vue';
 import { store, loadUser, loadConfig, loadCategories, loadCurrencies, dismissToast, closeTransaction } from './js/store.js';
 import { route, navigate, RouterLink } from './js/router.js';
 import { UI } from '/hub/vue/ui.js';
-import { LogoMark } from './js/icons.js'; // also registers Florin's icons
+import { LogoMark } from './js/icons.js'; // also registers Purse's icons
 import { Layout } from './js/layout.js';
 import { TransactionModal } from './js/tx-modal.js';
 import Dashboard from './js/pages/dashboard.js';

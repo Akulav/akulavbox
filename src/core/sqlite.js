@@ -49,4 +49,9 @@ function runSteps(db, steps, { before, onStep, describe = (i) => `step ${i}` } =
   return { from, to: steps.length, ran: steps.length - from, extra };
 }
 
-module.exports = { tx, columnsOf, addColumn, runSteps };
+/** A quiet server (core/idle.js) returns this connection's page cache; it refills as it is read */
+function releaseOnIdle(db) {
+  require('./bus').on('server.idle', () => { if (db.isOpen !== false) db.exec('PRAGMA shrink_memory'); });
+}
+
+module.exports = { tx, columnsOf, addColumn, runSteps, releaseOnIdle };

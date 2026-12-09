@@ -1,6 +1,6 @@
 'use strict';
 // Accounts come from AkulavBox: one sign-in for every app on the server (src/core/session.js).
-// Each AkulavBox account gets a row here the first time it opens Florin (users.box_id), so categories
+// Each AkulavBox account gets a row here the first time it opens Purse (users.box_id), so categories
 // and transactions keep their integer user ids. The role always comes from AkulavBox.
 const session = require('../../../src/core/session');
 const apps = require('../../../src/core/apps');
@@ -41,7 +41,7 @@ function localUser(box) {
   return { ...row, username: box.username, role: box.role === 'admin' ? 'admin' : 'user', boxId: box.id };
 }
 
-/** onRequest: req.user when the shared sign-in cookie is valid and the account may use Florin */
+/** onRequest: req.user when the shared sign-in cookie is valid and the account may use Purse */
 async function loadUser(req, reply) {
   req.user = null;
   req.noAccess = false;
@@ -52,7 +52,7 @@ async function loadUser(req, reply) {
 }
 
 async function requireAuth(req, reply) {
-  if (req.noAccess) return reply.code(403).send({ error: 'Your account doesn’t have Florin turned on. Ask the admin of this server.' });
+  if (req.noAccess) return reply.code(403).send({ error: 'Your account doesn’t have Purse turned on. Ask the admin of this server.' });
   if (!req.user) return reply.code(401).send({ error: 'Not signed in' });
 }
 

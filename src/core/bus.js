@@ -9,6 +9,7 @@
 // Events (keep this list current):
 //   storage.changed   { userId, app }   an app stored or removed files: its usage is read again
 //   account.deleted   { userId }        after every app removed the account's data (apps.deleteUser)
+//   server.idle       {}                no request for a while (core/idle.js): let go of caches
 const listeners = new Map(); // event -> Set<fn>
 
 function on(event, fn) {

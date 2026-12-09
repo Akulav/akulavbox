@@ -80,7 +80,6 @@ createApp({
               <span v-if="account.trash_bytes" class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
             </a>
             <a v-if="session.role === 'admin'" href="/settings" class="icon-btn" title="Server settings" aria-label="Server settings"><Icon name="server" :size="18" /></a>
-            <button class="icon-btn" @click="toggleTheme" :title="theme === 'dark' ? 'Light theme' : 'Dark theme'" :aria-label="theme === 'dark' ? 'Light theme' : 'Dark theme'"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="18" /></button>
 
             <!-- account menu -->
             <div class="relative ml-1.5">
@@ -211,7 +210,6 @@ createApp({
     const capsLock = ref(false);
     const showKeys = ref(false);
     const online = ref(navigator.onLine);
-    const theme = ref(document.documentElement.dataset.theme || 'dark');
 
     const onHash = () => Object.assign(route, parseHash());
     // Back-to-top button after scrolling a couple of screens
@@ -247,7 +245,8 @@ createApp({
       window.addEventListener('online', onOnline); window.addEventListener('offline', onOffline);
       document.addEventListener('visibilitychange', onVisible);
       checkVersion();
-      versionTimer = setInterval(checkVersion, 10 * 60 * 1000);
+      // a hidden tab doesn't ask: it does when it is shown again (onVisible)
+      versionTimer = setInterval(() => { if (!document.hidden) checkVersion(); }, 10 * 60 * 1000);
     });
     onUnmounted(() => {
       window.removeEventListener('hashchange', onHash); window.removeEventListener('scroll', onScroll); window.removeEventListener('keydown', onKey);
@@ -291,13 +290,6 @@ createApp({
 
     const goFolder = (id) => { location.hash = id ? `#/files/${encodeURIComponent(id)}` : '#/files'; };
 
-    const toggleTheme = () => {
-      theme.value = theme.value === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = theme.value;
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme.value === 'dark' ? '#0A0C11' : '#F4F6FA');
-      storage.write('akulavTheme', theme.value);
-    };
-
     // Signed out (or the session expired): the shared sign-in page brings you back here
     let leaving = false;
     const toLogin = () => {
@@ -323,7 +315,7 @@ createApp({
       else if (!t) stopPlayer();
     }, { immediate: true });
 
-    return { otherApps, APP_ICONS, session, route, logout, theme, toggleTheme, visibleTabs, mobileTabs,
+    return { otherApps, APP_ICONS, session, route, logout, visibleTabs, mobileTabs,
       account, usedPct, formatBytes, player, goFolder, showTop, toTop, online, appInfo, banners, showKeys, shortcuts: SHORTCUTS, mainTabs, userMenu };
   },
 }).mount('#app');

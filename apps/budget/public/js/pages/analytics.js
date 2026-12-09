@@ -1,7 +1,7 @@
 // Patterns over a few months: by category, weekday, day (a heatmap), payee and currency.
 import { ref, computed } from 'vue';
 import { qs } from '../api.js';
-import { store, useApi, openTransaction, chartTheme, isDark } from '../store.js';
+import { store, useApi, openTransaction, chartTheme } from '../store.js';
 import { dateLabel, money, money0, monthLabel, pct, monthStart, yearStart, todayISO, eachDay, isoDate } from '../format.js';
 import { CategoryIcon } from '../icons.js';
 import { BarChart } from '../charts.js';
@@ -30,15 +30,14 @@ const Kpi = {
     </div>`,
 };
 
-// Sequential single-hue ramp (light → dark), with the zero bucket receding to the surface.
-const HEAT_LIGHT = ['var(--surface-2)', '#cde2fb', '#86b6ef', '#3987e5', '#1c5cab', '#0d366b'];
-const HEAT_DARK = ['var(--surface-2)', '#14304f', '#184f95', '#2a78d6', '#5598e7', '#9ec5f4'];
+// Sequential single-hue ramp (faint → strong), with the zero bucket receding to the surface.
+const HEAT = ['var(--surface-2)', '#14304f', '#184f95', '#2a78d6', '#5598e7', '#9ec5f4'];
 
 /** One square per day, Monday first, a column per week */
 const Heatmap = {
   props: { from: String, to: String, daily: Array, currency: String },
   computed: {
-    ramp: () => (isDark.value ? HEAT_DARK : HEAT_LIGHT),
+    ramp: () => HEAT,
     grid() {
       const map = Object.fromEntries(this.daily.map((d) => [d.date, d.spent]));
       const days = eachDay(this.from, this.to);

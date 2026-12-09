@@ -1,12 +1,6 @@
-/* Florin's green and its charts. The neutrals, fonts and shared classes are in /hub/vue/base.css,
+/* Purse's green and its charts. The neutrals, fonts and shared classes are in /hub/vue/base.css,
    shared with the other Vue apps. */
 :root {
-  --brand: #0b8a67;
-  --brand-strong: #086f53;
-  --brand-soft: #e3f4ee;
-  --ring: rgb(11 138 103 / 0.35);
-}
-.dark {
   --brand: #22b58c;
   --brand-strong: #3fcca3;
   --brand-soft: #123129;

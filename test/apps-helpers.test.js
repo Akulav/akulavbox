@@ -16,7 +16,7 @@ test('e-Management: dates, ids, names', () => {
   assert.throws(() => v.paramId({ params: { id: '../1' } }), (e) => e.statusCode === 404);
 });
 
-test('Florin: input checks', () => {
+test('Purse: input checks', () => {
   assert.equal(util.num('12.5', { field: 'Amount', min: 0.01 }), 12.5);
   assert.throws(() => util.num('x', { field: 'Amount' }), /must be a number/);
   assert.throws(() => util.num(0, { field: 'Amount', min: 0.01 }), /out of range/);

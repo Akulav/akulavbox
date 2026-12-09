@@ -51,7 +51,7 @@ module.exports = async function (fastify) {
     });
 
     // every app forgets the account too: Trove its files, folders, albums and counter
-    // (apps/trove/index.js), e-Management, Florin and Tick theirs
+    // (apps/trove/index.js), e-Management, Purse and Tick theirs
     apps.deleteUser(id);
     activity.log(request, 'admin.user_deleted', { target: target.username });
     return { success: true };

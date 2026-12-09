@@ -1,34 +1,9 @@
-/* e-Management. Culorile neutre, fonturile și tema (luminoasă / întunecată) sunt cele ale AkulavBox
+/* e-Management. Culorile neutre, fonturile și tema (întunecată, singura) sunt cele ale AkulavBox
    (frontend/index.html, hub/hub.css), ca toate aplicațiile serverului să arate ca un singur produs;
    albastrul (spațiul personal) și verdele-turcoaz (serviciu) sunt ale aplicației. */
 
 /* ---------- culori ---------- */
-:root, :root[data-theme="light"] {
-  --bg: #f4f6fa;
-  --surface: #ffffff;
-  --surface-2: #f0f2f7;
-  --border: #e0e4ec;
-  --border-strong: #c9ceda;
-  --text: #141821;
-  --text-2: #4b5261;
-  --muted: #585f6e;
-  --accent: #2563eb;
-  --accent-dark: #1d4ed8;
-  --accent-soft: rgb(37 99 235 / 0.1);
-  --on-accent: #ffffff;
-  --danger: #d70015;
-  --danger-soft: rgb(215 0 21 / 0.1);
-  --ok: #1f9d3e;
-  --ok-soft: rgb(29 138 90 / 0.12);
-  --warn: #b45309;
-  --overlay: rgb(10 12 17 / 0.45);
-  --shadow: 0 1px 2px rgb(16 24 48 / 0.06);
-  --shadow-lg: 0 1px 2px rgb(16 24 48 / 0.06), 0 18px 44px -18px rgb(16 24 48 / 0.4);
-  --header-bg: rgb(244 246 250 / 0.82);
-  --radius: 14px;
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
+:root {
   --bg: #0a0c11;
   --surface: #13161d;
   --surface-2: #1b1f28;
@@ -50,11 +25,11 @@
   --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset;
   --shadow-lg: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 44px -16px rgb(0 0 0 / 0.75);
   --header-bg: rgb(10 12 17 / 0.78);
+  --radius: 14px;
   color-scheme: dark;
 }
 /* spațiul de serviciu are altă culoare, ca să se vadă dintr-o privire unde lucrați */
-:root[data-space="work"] { --accent: #0f766e; --accent-dark: #115e59; --accent-soft: rgb(15 118 110 / 0.11); }
-:root[data-theme="dark"][data-space="work"] { --accent: #2dd4bf; --accent-dark: #14b8a6; --accent-soft: rgb(45 212 191 / 0.13); --on-accent: #04201c; }
+:root[data-space="work"] { --accent: #2dd4bf; --accent-dark: #14b8a6; --accent-soft: rgb(45 212 191 / 0.13); --on-accent: #04201c; }
 
 /* ---------- bază ---------- */
 * { box-sizing: border-box; }

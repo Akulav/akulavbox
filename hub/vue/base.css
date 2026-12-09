@@ -1,22 +1,9 @@
-/* The base of the Vue apps (Florin, Tasks): AkulavBox's neutrals and fonts, and the few shared
+/* The base of the Vue apps (Purse, Tasks): AkulavBox's neutrals and fonts, and the few shared
    classes. Each app sets its own accent (--brand, --brand-strong, --brand-soft, --ring) in its own
    style.css, and maps these variables to Tailwind token names in its index.html (bg-surface,
    text-ink-3, border-line, bg-brand, …). Outside Tailwind's layers, so these win over a utility
    unless the utility has "!". */
 :root {
-  --bg: #f4f6fa;
-  --surface: #ffffff;
-  --surface-2: #f0f2f7;
-  --border: #e0e4ec;
-  --text: #141821;
-  --text-2: #4b5261;
-  --text-3: #585f6e;
-  --gold: #e7a727;
-  --danger: #d43c3b;
-  --warning: #b97900;
-  color-scheme: light;
-}
-.dark {
   --bg: #0a0c11;
   --surface: #13161d;
   --surface-2: #1b1f28;

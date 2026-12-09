@@ -36,6 +36,7 @@ db.exec(`
   PRAGMA temp_store = MEMORY;
   PRAGMA cache_size = -16000;
 `);
+require('./sqlite').releaseOnIdle(db); // Trove's attached trove.db too: it is the same connection
 
 // First start: create the default admin (username admin, password admin)
 if (db.prepare('SELECT count(*) AS count FROM users').get().count === 0) {

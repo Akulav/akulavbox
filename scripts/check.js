@@ -433,8 +433,9 @@ async function main() {
         const hashed = inline.every((m) => script.includes(`'sha256-${crypto.createHash('sha256').update(m[2].replace(/\r\n?/g, '\n')).digest('base64')}'`));
         ok(/'self'/.test(script) && !/unsafe-inline/.test(script) && hashed && /default-src 'self'/.test(csp), `${p}: scripts only from this server, its inline ones by hash`);
       }
+      ok(!(await api('/api/health', { auth: false })).headers.get('strict-transport-security'), 'no HSTS over plain http');
       const sts = await api('/api/health', { auth: false, headers: { 'X-Forwarded-Proto': 'https' } });
-      ok(!sts.headers.get('strict-transport-security'), 'no HSTS over plain http (X-Forwarded-Proto is ignored without TRUST_PROXY)');
+      ok(sts.headers.get('strict-transport-security'), 'HSTS behind a proxy on this machine that says HTTPS (TRUST_PROXY defaults to loopback)');
       ok((await api('/api/items/move', { method: 'POST', body: { files: [{ id: 1 }], folders: [[1]], folder_id: { x: 1 } } })).status === 200, 'malformed ids in a bulk move are ignored, not a server error');
       ok((await api('/api/user/profile', { method: 'PATCH', body: { profile_image: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' } })).status === 400, 'SVG profile photos are refused');
       const badJson = await api('/api/folders', { method: 'POST', body: '{"name":', headers: { 'Content-Type': 'application/json' } });
@@ -479,7 +480,10 @@ async function main() {
       ok((await api('/api/user/profile')).status === 401, 'old sessions are signed out after a password change');
       token = pw.data.token;
       ok((await api('/api/user/profile')).status === 200, 'the new token works');
+      // behind a reverse proxy on this machine, a sign-in shows the visitor's address, not 127.0.0.1
+      const viaProxy = await api('/api/login', { method: 'POST', auth: false, headers: { 'X-Forwarded-For': '203.0.113.7' }, body: { username: 'checker', password: 'secret456' } });
       const myLogins = await api('/api/user/activity');
+      ok(viaProxy.status === 200 && myLogins.data.some((a) => a.action === 'auth.login' && a.ip === '203.0.113.7'), 'a sign-in through a local reverse proxy records the visitor’s address', JSON.stringify([viaProxy.status, viaProxy.data, myLogins.data?.slice(0, 2)]));
       ok(myLogins.status === 200 && myLogins.data.some(a => a.action === 'auth.login') && myLogins.data.every(a => !('user_id' in a)), 'users see their own recent sign-ins');
       const others = await api('/api/user/signout-others', { method: 'POST' });
       ok(others.status === 200 && others.data.token, 'sign out other devices returns a fresh token');
@@ -664,7 +668,7 @@ async function main() {
         const docs2 = await (await fetch(`${base}/docs/api/s/personal/documents`, { headers: { Cookie: jar2 } })).json().catch(() => null);
         ok(Array.isArray(docs2) && docs2.some(d => d.id === appsState.docId && d.files.length === 1), 'e-Management documents came along', JSON.stringify(docs2)?.slice(0, 200));
         const tx2 = await (await fetch(`${base}/budget/api/transactions`, { headers: { Cookie: jar2 } })).json().catch(() => null);
-        ok(JSON.stringify(tx2 || {}).includes('Check'), 'Florin transactions came along');
+        ok(JSON.stringify(tx2 || {}).includes('Check'), 'Purse transactions came along');
         const tasks2 = await (await fetch(`${base}/tasks/api/tasks`, { headers: { Cookie: jar2 } })).json().catch(() => null);
         ok(tasks2?.tasks?.some(t => t.title === appsState.taskTitle), 'Tasks came along');
         ok(fs.readdirSync(path.join(tmp2, 'backups')).some(n => n.startsWith('pre-import-')), 'the replaced data is kept in backups/');

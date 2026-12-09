@@ -2,7 +2,7 @@
 // Regenerates the PNG/ICO icons from the SVG marks (needs `sharp`).
 //   node scripts/icons.js
 // hub/brand/favicon.svg is AkulavBox's mark (the sign-in page, the launcher, the site icon password managers
-// such as Bitwarden pick up); apps/trove/public/trove.svg is Trove's; Tick's is in apps/tasks/public.
+// such as Bitwarden pick up); apps/trove/public/trove.svg is Trove's; Tick's and Purse's are in their public/ folders.
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -51,11 +51,16 @@ async function icons(svgName, out, where = dir) {
     tile: { 'trove-512.png': [512, 400], 'trove-touch.png': [180, 150] },
     ico: 'trove.ico',
   }, troveDir);
-  // Tick (apps/tasks) draws its own mark; the other apps keep the icons in their folders as they are
+  // Tick (apps/tasks) and Purse (apps/budget) draw their own marks; e-Management keeps its icons as they are
   const k = await icons('favicon.svg', {
     png: { 'favicon-32x32.png': 32, 'icon-192.png': 192 },
     tile: { 'icon-512.png': [512, 400], 'apple-touch-icon.png': [180, 150] },
     ico: 'favicon.ico',
   }, path.join(__dirname, '..', 'apps', 'tasks', 'public'));
-  console.log(`Icons written: ${[...a, ...t, ...k].join(', ')}`);
+  const p = await icons('favicon.svg', {
+    png: { 'icon-192.png': 192, 'icon-512.png': 512 },
+    tile: { 'icon-maskable-512.png': [512, 400], 'apple-touch-icon.png': [180, 150] },
+    ico: 'favicon.ico',
+  }, path.join(__dirname, '..', 'apps', 'budget', 'public'));
+  console.log(`Icons written: ${[...a, ...t, ...k, ...p].join(', ')}`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

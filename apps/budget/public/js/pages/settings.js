@@ -1,4 +1,4 @@
-// The account's name and main currency, the theme, and the CSV export.
+// The account's name and main currency, and the CSV export.
 import { api, API } from '../api.js';
 import { store, bump, toast } from '../store.js';
 import { dateLabel } from '../format.js';
@@ -9,14 +9,9 @@ export default {
     profile: { name: store.user.name, baseCurrency: store.user.baseCurrency },
     busy: false,
     error: '',
-    themes: [
-      ['light', 'Light', 'sun'],
-      ['dark', 'Dark', 'moon'],
-      ['system', 'System', 'monitor'],
-    ],
   }),
   computed: {
-    since: () => `Using Florin since ${dateLabel(store.user.createdAt?.slice(0, 10), 'MMMM yyyy')}`,
+    since: () => `Using Purse since ${dateLabel(store.user.createdAt?.slice(0, 10), 'MMMM yyyy')}`,
     signedIn: () => `Signed in as ${store.user.username}. The same account opens every app on this server.`,
   },
   methods: {
@@ -40,7 +35,7 @@ export default {
     <div class="max-w-3xl">
       <PageHeader title="Settings" :subtitle="since" />
       <div class="space-y-5">
-        <Card title="Profile" subtitle="The name Florin shows and your main currency.">
+        <Card title="Profile" subtitle="The name Purse shows and your main currency.">
           <form @submit.prevent="saveProfile" class="grid gap-4 sm:grid-cols-2">
             <Field label="Name"><input class="input" v-model="profile.name" required maxlength="80" /></Field>
             <Field label="Main currency" hint="All totals and charts are shown in this currency.">
@@ -51,16 +46,6 @@ export default {
             <p v-if="error" class="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger sm:col-span-2">{{ error }}</p>
             <div class="sm:col-span-2"><Btn type="submit" :loading="busy">Save profile</Btn></div>
           </form>
-        </Card>
-
-        <Card title="Appearance">
-          <div class="grid grid-cols-3 gap-3">
-            <button v-for="[v, label, icon] in themes" :key="v" type="button" @click="store.themePref = v" :aria-pressed="store.themePref === v"
-              :class="['flex flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition', store.themePref === v ? 'border-brand bg-brand-soft text-brand-strong' : 'border-line text-ink-2 hover:bg-surface-2']">
-              <Icon :name="icon" :size="20" />
-              {{ label }}
-            </button>
-          </div>
         </Card>
 
         <Card title="Sign-in" :subtitle="signedIn">

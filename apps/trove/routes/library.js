@@ -78,7 +78,7 @@ module.exports = async function (fastify) {
 
   // Folder id for a locked folder (created on first use)
   fastify.get('/api/library/folder/:key', { preHandler: verifyUser }, async (request, reply) => {
-    const def = lib.SYSTEM[request.params.key];
+    const def = Object.hasOwn(lib.SYSTEM, request.params.key) ? lib.SYSTEM[request.params.key] : null;
     if (!def) return reply.code(404).send({ error: 'Unknown folder' });
     if (def.optIn && !lib.showsXxx(request.user.id)) return reply.code(403).send({ error: XXX_OFF });
     return { id: lib.ensureSystemFolder(request.user.id, request.params.key) };
@@ -86,7 +86,7 @@ module.exports = async function (fastify) {
 
   // Every item of a section, with its details
   fastify.get('/api/library/:section', { preHandler: verifyUser }, async (request, reply) => {
-    const key = SECTIONS[request.params.section];
+    const key = Object.hasOwn(SECTIONS, request.params.section) ? SECTIONS[request.params.section] : null;
     if (!key) return reply.code(404).send({ error: 'Unknown section' });
     if (lib.SYSTEM[key].optIn && !lib.showsXxx(request.user.id)) return reply.code(403).send({ error: XXX_OFF });
     const folderId = lib.ensureSystemFolder(request.user.id, key);

@@ -58,7 +58,7 @@ module.exports = async function routes(router) {
     const baseRate = rateOf(req.user.base_currency) ?? 1;
     const limit = Math.min(Number(req.query.limit) || 50, 500);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
-    const order = SORTS[req.query.sort] ?? SORTS.date_desc;
+    const order = Object.hasOwn(SORTS, String(req.query.sort)) ? SORTS[req.query.sort] : SORTS.date_desc;
     const items = db.prepare(`${SELECT} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset);
     const agg = db
       .prepare(
@@ -96,7 +96,7 @@ module.exports = async function routes(router) {
       );
     }
     reply.header('Content-Type', 'text/csv; charset=utf-8');
-    reply.header('Content-Disposition', `attachment; filename="florin-transactions-${new Date().toISOString().slice(0, 10)}.csv"`);
+    reply.header('Content-Disposition', `attachment; filename="purse-transactions-${new Date().toISOString().slice(0, 10)}.csv"`);
     return reply.send('﻿' + lines.join('\r\n'));
   });
 

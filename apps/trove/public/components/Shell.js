@@ -136,8 +136,13 @@ export const UploadTray = {
     });
     const playerVisible = computed(() => !!player.current);
     // speed of the file being sent right now, used for the time-left estimate
+    // a clock for it only while something is uploading: an open, idle Trove tab runs no timer
     const now = ref(Date.now());
-    const tick = setInterval(() => { now.value = Date.now(); }, 1000);
+    let tick = null;
+    watch(() => uploads.some(u => u.status === 'uploading'), (on) => {
+      clearInterval(tick); tick = null;
+      if (on) { now.value = Date.now(); tick = setInterval(() => { now.value = Date.now(); }, 1000); }
+    }, { immediate: true });
     onUnmounted(() => clearInterval(tick));
     const eta = computed(() => {
       // combined speed of everything uploading right now (several files go in parallel)

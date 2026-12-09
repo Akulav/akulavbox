@@ -14,7 +14,7 @@ function spaceHtml(s) {
     </div>
     <div class="space-bar" role="img" aria-label="${total}% of your storage is used">${s.apps.filter((a) => a.bytes > 0).map((a) => `<span style="width:${pct(a.bytes)}%;--c:${esc(a.color)}" title="${esc(a.name)}: ${formatBytes(a.bytes)}"></span>`).join('')}</div>
     <ul class="space-legend">${s.apps.map((a) => `<li><span class="dot" style="--c:${esc(a.color)}"></span>${esc(a.name)} <span class="muted num">${formatBytes(a.bytes)}</span></li>`).join('')}</ul>
-    <p class="faint space-note" style="font-size:12px;margin-top:10px">One space for every app on your account. Florin and Tick keep no files.</p>`;
+    <p class="faint space-note" style="font-size:12px;margin-top:10px">One space for every app on your account. Purse and Tick keep no files.</p>`;
 }
 
 async function main() {
@@ -66,8 +66,9 @@ async function main() {
   $('profile-icon').innerHTML = icon('user');
   $('connect-icon').innerHTML = icon('plug');
   $('admin-icon').innerHTML = icon('shield');
+  $('server-icon').innerHTML = icon('server');
   for (const el of document.querySelectorAll('[data-go]')) el.innerHTML = icon('arrow');
-  $('admin').hidden = user.role !== 'admin';
+  $('admin').hidden = $('server').hidden = user.role !== 'admin';
   $('footer').innerHTML = `${madeBy(data.version)}<span>${data.apps.length} app${data.apps.length === 1 ? '' : 's'} on this account</span>`;
   // files stored or removed in another open app: the storage card follows (hub/account.js, akbBus)
   let pending = null;

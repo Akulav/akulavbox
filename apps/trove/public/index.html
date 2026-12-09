@@ -16,17 +16,15 @@
   <link rel="manifest" href="/box/manifest.webmanifest">
   <meta name="theme-color" content="#0A0C11">
 
-  <!-- Apply saved theme and motion preference before paint to avoid a flash -->
+  <!-- Apply the motion preference before paint to avoid a flash -->
   <script>
     (function () {
-      var t = null, m = null;
-      try { t = localStorage.getItem('akulavTheme'); m = localStorage.getItem('akulavMotion'); } catch (e) {}
-      if (!t || t === 'system') t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      document.documentElement.dataset.theme = t;
+      var m = null;
+      try { m = localStorage.getItem('akulavMotion'); } catch (e) {}
       document.documentElement.dataset.motion = m === 'off' ? 'off' : 'on';
     })();
   </script>
-  <!-- the backdrop every app shares (the dot grid and the pointer glow; Trove keeps its own aurora) -->
+  <!-- the dark theme and the backdrop every app shares -->
   <script src="/hub/theme.js"></script>
 
   <!-- One shared copy of Vue for every module (an import map must come before any module or preload).
@@ -98,7 +96,7 @@
     @layer theme, base, components, utilities;
     @layer components {
     /* ---------- Tokens ---------- */
-    :root, :root[data-theme="dark"] {
+    :root {
       --bg: 10 12 17;          /* #0A0C11 ink */
       --surface: 19 22 29;     /* #13161D */
       --elevated: 27 31 40;    /* #1B1F28 */
@@ -116,25 +114,6 @@
       --info: 91 157 255;
       --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
       color-scheme: dark;
-    }
-    :root[data-theme="light"] {
-      --bg: 244 246 250;
-      --surface: 255 255 255;
-      --elevated: 240 242 247;
-      --line: 224 228 236;
-      --fg: 20 24 33;
-      --muted: 88 95 110;
-      --faint: 125 132 148;
-      --accent: 168 104 14;    /* deeper brass for contrast on light */
-      --accent-hi: 199 132 34;
-      --accent-fg: 255 255 255;
-      --accent-soft: 214 150 52;
-      --teal: 38 140 120;
-      --danger: 215 0 21;
-      --ok: 31 157 62;
-      --info: 45 111 232;
-      --shadow: 0 1px 2px rgb(16 32 30 / 0.06), 0 12px 32px -16px rgb(16 32 30 / 0.25);
-      color-scheme: light;
     }
 
     html, body { height: 100%; }
@@ -354,15 +333,13 @@
     .heart { color: rgb(var(--danger)); display: inline-block; }
     :hover > .heart { animation: beat 1.8s ease-in-out 2; }
     @keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(.95); } 45% { transform: scale(1.12); } }
-    .glow-dot { box-shadow: 0 0 0 0 rgb(var(--ok) / .7); animation: ping-soft 2.4s ease-out infinite; }
-    @keyframes ping-soft { 70%, 100% { box-shadow: 0 0 0 6px rgb(var(--ok) / 0); } }
     .eq > span { animation: eq 1s ease-in-out infinite; transform-origin: bottom; }
     .eq > span:nth-child(2) { animation-delay: .25s; } .eq > span:nth-child(3) { animation-delay: .5s; }
     @keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
 
     /* ---------- Ambient background (slow, soft, off with the Motion setting) ---------- */
     :root[data-motion="off"] .meter > span::after, :root[data-motion="off"] .brand-lid,
-    :root[data-motion="off"] .heart, :root[data-motion="off"] .glow-dot { animation: none !important; }
+    :root[data-motion="off"] .heart { animation: none !important; }
     :root[data-motion="off"] .stagger > *, :root[data-motion="off"] .rise { animation: none !important; }
 
     @media (prefers-reduced-motion: reduce) {
@@ -377,16 +354,11 @@
     .code-view { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 13px; line-height: 1.6; tab-size: 4; }
     .hljs-comment, .hljs-quote { color: rgb(var(--faint)); font-style: italic; }
     .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in { color: #c792ea; }
-    :root[data-theme="light"] .hljs-keyword, :root[data-theme="light"] .hljs-selector-tag, :root[data-theme="light"] .hljs-literal, :root[data-theme="light"] .hljs-built_in { color: #8a3fb8; }
     .hljs-string, .hljs-attr-value, .hljs-template-tag, .hljs-addition { color: #9ccc65; }
-    :root[data-theme="light"] .hljs-string, :root[data-theme="light"] .hljs-addition { color: #3d7d1a; }
     .hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable { color: rgb(var(--accent)); }
     .hljs-title, .hljs-section, .hljs-function .hljs-title, .hljs-title.function_ { color: #82aaff; }
-    :root[data-theme="light"] .hljs-title, :root[data-theme="light"] .hljs-section { color: #2257b8; }
     .hljs-attr, .hljs-attribute, .hljs-property, .hljs-name, .hljs-tag { color: #f07178; }
-    :root[data-theme="light"] .hljs-attr, :root[data-theme="light"] .hljs-name, :root[data-theme="light"] .hljs-tag { color: #b8323c; }
     .hljs-type, .hljs-class .hljs-title, .hljs-meta { color: #ffcb6b; }
-    :root[data-theme="light"] .hljs-type, :root[data-theme="light"] .hljs-meta { color: #9a6200; }
     .hljs-deletion { color: rgb(var(--danger)); }
     .hljs-emphasis { font-style: italic; } .hljs-strong { font-weight: 600; }
 

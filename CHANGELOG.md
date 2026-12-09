@@ -2,6 +2,24 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 10.0.0 (2026-12-09)
+
+AkulavBox is now feature complete: from here on, small fixes and polish as they come up.
+
+### Changed
+- **Florin is now Purse**, with a new icon (a wallet and a coin) and its name everywhere: the launcher, the sign-in page, the account menu, its page and the docs. Its address (`/budget`) and data stay as they were. **AI connectors:** its tools are now `purse_*` (`purse_add_transaction`, `purse_month`, …) instead of `florin_*`; AI apps pick up the new names when they reconnect.
+- **One theme: dark.** The light theme and every theme switch are gone (the account menu, Trove's header, the sign-in page, the profile and Purse's settings). The e-book reader keeps its own page colours (light, sepia, dark).
+- **Server settings on the launcher** for admins, next to the Admin console.
+- **Sign-ins show the visitor's real address behind a reverse proxy.** They all said 127.0.0.1: the server didn't believe the proxy's `X-Forwarded-For`. `TRUST_PROXY` now trusts a proxy on the same machine by default (`loopback`), and takes a list (`uniquelocal` for a proxy in Docker, an address or range, `1` for any, `0` for none). The activity log, the login rate limit, e-Management's journal and HTTPS detection (Secure cookies, HSTS) follow it.
+
+### Fixed
+- **A quiet server gives memory back.** After two minutes with no requests, SQLite's page caches are released and e-Management closes the databases it had open for each account; the next request reopens them (`IDLE_RELEASE_SECONDS`). Nothing runs on a timer while nobody uses the server.
+- Scheduled backups no longer wake the server every minute to check the time: it sleeps until the next one is due, and not at all while they are off.
+- With `AUTO_INSTALL_TOOLS=0`, Trove still downloaded yt-dlp and ffmpeg at start when they were missing.
+- An open Trove tab no longer runs a one-second timer for upload estimates when nothing is uploading, and a hidden tab no longer asks for a new version every 10 minutes.
+- Security review: a URL like `/api/library/folder/constructor` created a locked, undeletable folder named "Object", and a few similar names (`toString`) made Trove's library, Purse's transaction list and an AI tool fail with a server error. They're refused now.
+- Dependencies: `glob` and `minimatch` updated for two advisories (not reachable here: they only see patterns the server sets).
+
 ## 9.1.1 (2026-12-09)
 
 ### Fixed

@@ -1,4 +1,4 @@
-// Florin's charts, drawn as SVG: bars (grouped or stacked), the cumulative "pace" line and the
+// Purse's charts, drawn as SVG: bars (grouped or stacked), the cumulative "pace" line and the
 // category donut. They size themselves to their box and show a tooltip under the pointer.
 import { money, moneyCompact } from './format.js';
 import { chartTheme } from './store.js';

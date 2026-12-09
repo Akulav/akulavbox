@@ -21,6 +21,8 @@ const PUBLIC = path.join(__dirname, 'public');
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 const stores = createStores(config.appDataDir('documents'));
+// un server liniștit închide bazele de date ale conturilor; cererea următoare le redeschide (core/idle.js)
+require('../../src/core/bus').on('server.idle', () => stores.closeAll());
 
 const hooks = {
   usage: (userId) => stores.usage(userId),

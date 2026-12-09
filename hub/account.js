@@ -1,20 +1,18 @@
-// <akb-account>: the AkulavBox account menu every app shares (e-Management, Florin, Tick, Ironveil),
+// <akb-account>: the AkulavBox account menu every app shares (the launcher, Admin, e-Management, Purse and Tick),
 // with the profile picture, the app's own links (children of the element), then All apps,
-// Profile & password, AI connectors, Admin console, Server settings and Sign out. It also switches the shared theme.
+// Profile & password, AI connectors, Admin console, Server settings and Sign out.
 //
 //   <script src="/hub/theme.js"></script>             (in <head>, before paint)
 //   <script src="/hub/account.js" defer></script>
-//   <akb-account accent="#1baf7a" username="ana" role="user"><a href="/budget/#/settings">Florin settings</a></akb-account>
+//   <akb-account accent="#1baf7a" username="ana" role="user"><a href="/budget/#/settings">Purse settings</a></akb-account>
 //
 // Attributes: accent (the app's colour), username / role (known already: no flash before the
-// account loads), expanded (name beside the picture, for a sidebar), up (menu opens upwards),
-// no-theme (hide the theme button). Signed-out pages don't use it: the apps send them to /login.
+// account loads), expanded (name beside the picture, for a sidebar), up (menu opens upwards).
+// Signed-out pages don't use it: the apps send them to /login.
 (function () {
   if (customElements.get('akb-account')) return;
 
   var ICONS = {
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
-    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
     grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
@@ -30,30 +28,12 @@
   // the menu speaks the page's language (e-Management is in Romanian)
   var RO = /^ro\b/i.test(document.documentElement.lang || '');
   var T = RO
-    ? { apps: 'Toate aplicațiile', profile: 'Profil și parolă', connect: 'Conectori AI', admin: 'Consola de administrare', server: 'Setările serverului', out: 'Ieșire', menu: 'Meniul contului', light: 'Treceți la tema luminoasă', dark: 'Treceți la tema întunecată', account: 'Cont AkulavBox', roles: { admin: 'administrator', user: 'utilizator' } }
-    : { apps: 'All apps', profile: 'Profile &amp; password', connect: 'AI connectors', admin: 'Admin console', server: 'Server settings', out: 'Sign out', menu: 'Account menu', light: 'Switch to the light theme', dark: 'Switch to the dark theme', account: 'AkulavBox account', roles: {} };
+    ? { apps: 'Toate aplicațiile', profile: 'Profil și parolă', connect: 'Conectori AI', admin: 'Consola de administrare', server: 'Setările serverului', out: 'Ieșire', menu: 'Meniul contului', account: 'Cont AkulavBox', roles: { admin: 'administrator', user: 'utilizator' } }
+    : { apps: 'All apps', profile: 'Profile &amp; password', connect: 'AI connectors', admin: 'Admin console', server: 'Server settings', out: 'Sign out', menu: 'Account menu', account: 'AkulavBox account', roles: {} };
   var roleName = function (r) { return T.roles[r] || r || ''; };
   var svg = function (name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>'; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var hue = function (name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360; return h; };
-
-  // ---------- the shared theme ----------
-  var KEY = 'akulavTheme';
-  function current() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
-  function apply(t) {
-    var resolved = !t || t === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
-    document.documentElement.dataset.theme = resolved;
-    document.documentElement.classList.toggle('dark', resolved === 'dark');
-    window.dispatchEvent(new CustomEvent('akb-theme', { detail: { theme: resolved, preference: t || 'system' } }));
-  }
-  /** Sets the theme for every app: 'light', 'dark' or 'system' */
-  function setTheme(t) {
-    try { localStorage.setItem(KEY, t); } catch (e) { /* storage unavailable */ }
-    apply(t);
-  }
-  window.akbTheme = { set: setTheme, get: function () { try { return localStorage.getItem(KEY) || 'system'; } catch (e) { return 'system'; } } };
-  // another tab (or app) changed it
-  window.addEventListener('storage', function (e) { if (e.key === KEY) apply(e.newValue); });
 
   // ---------- the apps' bus in the browser ----------
   // Every open page of every app shares one BroadcastChannel (same origin), so what happens in one
@@ -108,26 +88,20 @@
       var root = this.attachShadow({ mode: 'open' });
       this.user = { username: this.getAttribute('username') || '', role: this.getAttribute('role') || '', avatar: null };
       root.innerHTML = '<link rel="stylesheet" href="/hub/account.css">' +
-        (this.hasAttribute('no-theme') ? '' : '<button class="icon-btn" data-theme-btn type="button"></button>') +
         '<button class="me" type="button" aria-haspopup="menu" aria-expanded="false"></button>' +
         '<div class="menu" role="menu" hidden></div>';
       this.style.setProperty('--accent', this.getAttribute('accent') || '#E8A33D');
       this.btn = root.querySelector('.me');
       this.menu = root.querySelector('.menu');
-      this.themeBtn = root.querySelector('[data-theme-btn]');
 
       this.btn.addEventListener('click', (e) => { e.stopPropagation(); this.open(this.menu.hidden); });
       this.onDoc = (e) => { if (!this.contains(e.target) && !e.composedPath().includes(this.menu)) this.open(false); };
       this.onKey = (e) => { if (e.key === 'Escape' && !this.menu.hidden) { this.open(false); this.btn.focus(); } };
       document.addEventListener('click', this.onDoc);
       document.addEventListener('keydown', this.onKey);
-      if (this.themeBtn) this.themeBtn.addEventListener('click', () => setTheme(current() === 'dark' ? 'light' : 'dark'));
-      this.onTheme = () => this.paintTheme();
-      window.addEventListener('akb-theme', this.onTheme);
       // the app's own links close the menu too
       this.addEventListener('click', (e) => { if (e.target.closest('a,button')) this.open(false); });
 
-      this.paintTheme();
       this.paint();
       me().then((u) => { if (u) { this.user = u; this.paint(); } });
       // a new picture or name in another app: ask again
@@ -136,22 +110,11 @@
     disconnectedCallback() {
       document.removeEventListener('click', this.onDoc);
       document.removeEventListener('keydown', this.onKey);
-      window.removeEventListener('akb-theme', this.onTheme);
     }
     open(on) {
       this.menu.hidden = !on;
       this.btn.setAttribute('aria-expanded', String(on));
       if (on) (this.menu.querySelector('a,button') || this.btn).focus({ preventScroll: true });
-    }
-    paintTheme() {
-      var t = current();
-      this.setAttribute('theme', t);
-      if (this.themeBtn) {
-        var label = t === 'dark' ? T.light : T.dark;
-        this.themeBtn.innerHTML = svg(t === 'dark' ? 'sun' : 'moon');
-        this.themeBtn.title = label;
-        this.themeBtn.setAttribute('aria-label', label);
-      }
     }
     avatar(lg) {
       var u = this.user;

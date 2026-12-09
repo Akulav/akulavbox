@@ -1,5 +1,5 @@
 'use strict';
-// Florin's tools for the AI connector (src/core/connector/tools.js). They go through Florin's own API
+// Purse's tools for the AI connector (src/core/connector/tools.js). They go through Purse's own API
 // (/budget/api), so currencies, conversion and validation work exactly as in the page. Amounts come
 // back in the transaction's currency and in the account's own currency (amount_base).
 const { ToolError, helpers: { str, int, need } } = require('../../src/core/connector/tools');
@@ -46,7 +46,7 @@ async function body(ctx, a, { fill = false } = {}) {
 
 const tools = [
   {
-    name: 'florin_categories', write: false, title: 'Florin categories',
+    name: 'purse_categories', write: false, title: 'Purse categories',
     description: 'Expense and income categories with their monthly budget and what was spent in them this month.',
     input: {},
     run: async (ctx) => {
@@ -55,7 +55,7 @@ const tools = [
     },
   },
   {
-    name: 'florin_transactions', write: false, title: 'Find Florin transactions',
+    name: 'purse_transactions', write: false, title: 'Find Purse transactions',
     description: 'Transactions, newest first, filtered by dates, kind, category or text (payee, note, category), with the totals of everything that matches.',
     input: {
       from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' },
@@ -74,20 +74,20 @@ const tools = [
     },
   },
   {
-    name: 'florin_month', write: false, title: 'A month in Florin',
+    name: 'purse_month', write: false, title: 'A month in Purse',
     description: 'A month at a glance: spent, income, budget left, the categories, compared with the month before.',
     input: { month: { type: 'string', description: 'YYYY-MM (this month when left out)' } },
     run: async (ctx, a) => ctx.call('budget', 'GET', `${API}/stats/overview${a.month ? `?month=${encodeURIComponent(str(a.month, 7))}` : ''}`),
   },
   {
-    name: 'florin_trend', write: false, title: 'Florin trend',
+    name: 'purse_trend', write: false, title: 'Purse trend',
     description: 'Spent and income for each of the last months.',
     input: { months: { type: 'integer', minimum: 2, maximum: 24, default: 6 } },
     run: async (ctx, a) => ctx.call('budget', 'GET', `${API}/stats/trend?months=${int(a.months, 6, 2, 24)}`),
   },
   {
-    name: 'florin_add_transaction', write: true, title: 'Add a Florin transaction',
-    description: 'Record an expense or an income. The currency is converted with Florin’s rates for the totals.',
+    name: 'purse_add_transaction', write: true, title: 'Add a Purse transaction',
+    description: 'Record an expense or an income. The currency is converted with Purse’s rates for the totals.',
     input: FIELDS, required: ['amount'],
     run: async (ctx, a) => {
       need(a.amount, 'amount');
@@ -95,13 +95,13 @@ const tools = [
     },
   },
   {
-    name: 'florin_update_transaction', write: true, title: 'Change a Florin transaction',
+    name: 'purse_update_transaction', write: true, title: 'Change a Purse transaction',
     description: 'Change any field of a transaction; the ones left out stay as they are.',
     input: { id: { type: 'integer' }, ...FIELDS }, required: ['id'],
     run: async (ctx, a) => ({ transaction: tx((await ctx.call('budget', 'PATCH', `${API}/transactions/${int(a.id, 0, 0, Number.MAX_SAFE_INTEGER)}`, { json: await body(ctx, a) })).transaction) }),
   },
   {
-    name: 'florin_delete_transaction', write: true, destructive: true, title: 'Delete a Florin transaction',
+    name: 'purse_delete_transaction', write: true, destructive: true, title: 'Delete a Purse transaction',
     description: 'Delete a transaction for good.',
     input: { id: { type: 'integer' } }, required: ['id'],
     run: async (ctx, a) => ctx.call('budget', 'DELETE', `${API}/transactions/${int(a.id, 0, 0, Number.MAX_SAFE_INTEGER)}`),

@@ -1,5 +1,5 @@
-// Florin's own administration: usage, exchange rates and the default currency. Accounts, roles and
-// access to Florin are managed for every app at once in the server's Admin console (/admin).
+// Purse's own administration: usage, exchange rates and the default currency. Accounts, roles and
+// access to Purse are managed for every app at once in the server's Admin console (/admin).
 import { api } from '../api.js';
 import { store, toast, loadCurrencies, loadConfig } from '../store.js';
 import { dateLabel } from '../format.js';
@@ -13,7 +13,7 @@ const OverviewTab = {
     tiles() {
       const s = this.stats;
       return [
-        ['users', 'People using Florin', `${s.users}`, 'accounts that opened it'],
+        ['users', 'People using Purse', `${s.users}`, 'accounts that opened it'],
         ['receipt', 'Transactions', s.transactions.toLocaleString(), `${s.categories} categories`],
         ['database', 'Database', `${(s.dbSize / 1024 / 1024).toFixed(2)} MB`, 'SQLite'],
       ];
@@ -29,7 +29,7 @@ const OverviewTab = {
           <div class="mt-1.5 text-xs text-ink-3">{{ sub }}</div>
         </div>
       </div>
-      <Card title="Accounts" subtitle="Who can use Florin, roles and passwords are managed for every app in the Admin console.">
+      <Card title="Accounts" subtitle="Who can use Purse, roles and passwords are managed for every app in the Admin console.">
         <Btn variant="secondary" icon="external-link" @click="openConsole">Open the Admin console</Btn>
       </Card>
     </div>`,
@@ -142,7 +142,7 @@ export default {
   }),
   template: /*html*/ `
     <div>
-      <PageHeader title="Administration" subtitle="Exchange rates and Florin settings.">
+      <PageHeader title="Administration" subtitle="Exchange rates and Purse settings.">
         <Segmented v-model="tab" :options="tabs" />
       </PageHeader>
       <OverviewTab v-if="tab === 'overview'" />

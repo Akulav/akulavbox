@@ -29,6 +29,15 @@ const { dir: STORAGE_DIR, legacy: LEGACY_STORAGE } = resolveStorage();
 // Command-line tools next to a live server (scripts/backup.js, AKB_NO_RESTORE=1) never move anything.
 const layout = require('./layout').prepare(STORAGE_DIR, { move: process.env.AKB_NO_RESTORE !== '1' });
 
+/** TRUST_PROXY as Fastify's trustProxy: true, false, or a list proxy-addr understands */
+function proxyTrust(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return 'loopback';
+  if (/^(1|true|yes|on)$/i.test(s)) return true;
+  if (/^(0|false|no|off)$/i.test(s)) return false;
+  return s;
+}
+
 const config = {
   name: 'AkulavBox',
   author: 'Akulav',
@@ -62,7 +71,12 @@ const config = {
   // Uploads are refused when they would leave less than this much free disk
   diskReserveBytes: Math.max(0, Number(process.env.DISK_RESERVE_MB ?? 512)) * 1024 * 1024,
   tokenTtl: process.env.TOKEN_TTL || '7d',
-  trustProxy: process.env.TRUST_PROXY === '1',
+  // Whose X-Forwarded-For / -Proto / -Host to believe: by default a proxy on this machine (loopback),
+  // so behind nginx or Caddy the sign-ins, the activity log and rate limiting see the visitor's
+  // address, not 127.0.0.1. A direct visitor from elsewhere can't fake it: the headers count only when
+  // the connection itself comes from a trusted address. TRUST_PROXY: 1 (any), 0 (none), or a list of
+  // addresses, ranges and the names loopback, linklocal, uniquelocal (a proxy in Docker: uniquelocal).
+  trustProxy: proxyTrust(process.env.TRUST_PROXY),
   // Storage is one space per account (users.quota_bytes) shared by every app. This optionally gives
   // e-Management a default limit of its own inside it (null: none; the Admin console changes it,
   // per account too).

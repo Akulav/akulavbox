@@ -11,7 +11,7 @@
 const APPS = [
   { id: 'box', name: 'Trove', path: '/box/', short: 'Files, photos, music, videos and books', tagline: 'Files, photos, music, videos and books, encrypted on your server.', color: '#E8A33D', core: true, quota: true },
   { id: 'documents', name: 'e-Management', path: '/docs/', short: 'Personal and work documents', tagline: 'Personal and work documents with categories, tags and attachments.', color: '#3b82f6', quota: true },
-  { id: 'budget', name: 'Florin', path: '/budget/', short: 'Expenses, budgets and charts', tagline: 'Expenses and income in any currency, with budgets and charts.', color: '#1baf7a', quota: false },
+  { id: 'budget', name: 'Purse', path: '/budget/', short: 'Expenses, budgets and charts', tagline: 'Expenses and income in any currency, with budgets and charts.', color: '#1baf7a', quota: false },
   { id: 'tasks', name: 'Tick', path: '/tasks/', short: 'Simple to-dos on a board', tagline: 'Simple to-dos with lists, due dates and a board.', color: '#8b5cf6', quota: false },
 ];
 

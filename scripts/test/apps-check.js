@@ -1,5 +1,5 @@
 // The apps around AkulavBox in `npm run check`: one sign-in (the shared cookie), the launcher,
-// the Admin console, and e-Management and Florin each storing in their own folder.
+// the Admin console, and e-Management and Purse each storing in their own folder.
 // Called from scripts/check.js with its helpers; it runs against the same throwaway server.
 
 const fs = require('fs');
@@ -53,7 +53,7 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   mainDb.close();
   ok(inMain === 0 && fs.existsSync(path.join(tmp, 'box', 'trove.db')), 'Trove keeps its tables in box/trove.db, not in akulavbox.db');
   const cat = await json(await get('/api/apps/catalog'));
-  ok(cat?.name === 'AkulavBox' && cat.apps.map((a) => a.name).join() === 'Trove,e-Management,Florin,Tick', 'the sign-in page reads the app names from the server', JSON.stringify(cat?.apps?.map((a) => a.name)));
+  ok(cat?.name === 'AkulavBox' && cat.apps.map((a) => a.name).join() === 'Trove,e-Management,Purse,Tick', 'the sign-in page reads the app names from the server', JSON.stringify(cat?.apps?.map((a) => a.name)));
   const vz = await get('/hub/vendor/vue.js', { headers: { 'Accept-Encoding': 'gzip' } });
   ok(vz.status === 200 && vz.headers.get('etag') && (await get('/hub/vendor/vue.js', { headers: { 'If-None-Match': vz.headers.get('etag') } })).status === 304, 'Vue is served with an ETag (a reload costs a 304)');
   ok((await get('/box')).headers.get('location') === '/box/', '/box goes to /box/');
@@ -118,8 +118,8 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const appsNow = await api('/api/apps');
   ok(appsNow.data.apps.find((a) => a.id === 'documents')?.used_bytes === docBytes.length, 'the launcher shows what e-Management stores');
 
-  // --- Florin ---
-  console.log('\nFlorin (/budget)');
+  // --- Purse ---
+  console.log('\nPurse (/budget)');
   const fme = await get('/budget/api/auth/me', { cookie: jar });
   const fmeData = await json(fme);
   ok(fme.status === 200 && fmeData?.user?.username === 'admin' && fmeData.user.role === 'admin', 'signed in through the shared cookie, admin role from AkulavBox');
@@ -135,7 +135,7 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const overview = async () => {
     const r = await get('/budget/api/stats/overview', { cookie: jar });
     const body = await json(r);
-    if (!body?.totals) throw new Error(`Florin's overview answered ${r.status}: ${JSON.stringify(body)}`);
+    if (!body?.totals) throw new Error(`Purse's overview answered ${r.status}: ${JSON.stringify(body)}`);
     return body.totals;
   };
   const sumOfCategories = (await overview()).categoryBudgets;
@@ -266,7 +266,7 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const conRow = (await api('/api/admin/console')).data.users.find((u) => u.id === row.id);
   ok(conRow?.space?.used_bytes === 3000 && conRow.space.quota_bytes === 3100, 'the Admin console shows the account’s whole space', JSON.stringify(conRow?.space));
   await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 5 * 1024 ** 3 } });
-  // a first visit creates the account's Florin row (delete-user must remove it)
+  // a first visit creates the account's Purse row (delete-user must remove it)
   await fetch(`${B}/budget/api/auth/me`, { headers: { Cookie: ujar } });
   const utask = await T('/tasks', { method: 'POST', body: { title: 'Their task' }, cookie: ujar });
   ok(utask.status === 201 && !(await json(await T('/tasks'))).tasks.some((t) => t.title === 'Their task'), 'one account doesn’t see another’s tasks');

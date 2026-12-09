@@ -6,13 +6,15 @@ const { CURRENCIES, DEFAULT_CATEGORIES } = require('./currencies.js');
 const sqlite = require('../../../src/core/sqlite');
 const { runSteps } = sqlite;
 
-// Florin's database lives in DATA_DIR/budget of the AkulavBox data folder
+// Purse's database lives in DATA_DIR/budget of the AkulavBox data folder
 const DATA_DIR = require('../../../src/core/config').appDataDir('budget');
 fs.mkdirSync(DATA_DIR, { recursive: true });
+// named after the app's first name, Florin: renaming the file would strand existing data and backups
 const DB_PATH = path.join(DATA_DIR, 'florin.db');
 
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+sqlite.releaseOnIdle(db);
 
 const MIGRATIONS = [
   // v1 — initial schema
@@ -88,7 +90,7 @@ const MIGRATIONS = [
   DELETE FROM sessions;
   `,
   // v3 — an overall monthly budget per account (0 = the sum of the category budgets); the sessions
-  // table and the registration switch belonged to Florin's own sign-in, gone since v2.
+  // table and the registration switch belonged to Purse's own sign-in, gone since v2.
   `
   ALTER TABLE users ADD COLUMN monthly_budget REAL NOT NULL DEFAULT 0;
   DROP TABLE IF EXISTS sessions;
@@ -97,7 +99,7 @@ const MIGRATIONS = [
 ];
 
 function migrate() {
-  runSteps(db, MIGRATIONS, { describe: (n) => `Florin database migration ${n}` });
+  runSteps(db, MIGRATIONS, { describe: (n) => `Purse database migration ${n}` });
   const insertRate = db.prepare('INSERT OR IGNORE INTO rates (code, name, rate) VALUES (?, ?, ?)');
   for (const c of CURRENCIES) insertRate.run(c.code, c.name, c.rate);
   const insertSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');

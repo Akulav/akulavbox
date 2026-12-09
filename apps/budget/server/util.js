@@ -1,5 +1,5 @@
 'use strict';
-// Input checks for Florin's routes: each throws a 400 with a sentence the page shows as it is.
+// Input checks for Purse's routes: each throws a 400 with a sentence the page shows as it is.
 class HttpError extends Error {
   constructor(status, message) {
     super(message);

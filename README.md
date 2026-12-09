@@ -6,7 +6,7 @@
 
 **Your own cloud and your own apps, self-hosted, made by Akulav.**
 
-A home for four apps that share **one account and one storage space**: Trove (encrypted files, photos, music, videos and books), e-Management (documents), Florin (budgets) and Tick (to-dos). One Node.js server, one data folder, everything served from it (no CDNs, no Google Fonts), and an **AI connector** so Claude can work with all of them.
+A home for four apps that share **one account and one storage space**: Trove (encrypted files, photos, music, videos and books), e-Management (documents), Purse (budgets) and Tick (to-dos). One Node.js server, one data folder, everything served from it (no CDNs, no Google Fonts), and an **AI connector** so Claude can work with all of them.
 
 [![Version](https://img.shields.io/github/package-json/v/Akulav/akulavbox?style=for-the-badge&label=version&color=8b5cf6)](CHANGELOG.md)
 [![Commits](https://img.shields.io/github/last-commit/Akulav/akulavbox/main?style=for-the-badge&label=updated)](https://github.com/Akulav/akulavbox/commits/main)
@@ -35,12 +35,12 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | --- | --- | --- |
 | **Trove** | `/box/` | Files, photos, music, videos and books, encrypted at rest (the core; every account has it) |
 | **e-Management** | `/docs/` | Personal and work documents with categories, tags, attachments, an activity log and per-space backups (in Romanian) |
-| **Florin** | `/budget/` | Expenses and income in any currency, budgets per category, and charts |
+| **Purse** | `/budget/` | Expenses and income in any currency, budgets per category, and charts (named Florin before 10.0) |
 | **Tick** | `/tasks/` | Simple to-dos with lists, tags, checklists, due dates and repeats, on a board |
 
 - **One account, one sign-in.** Accounts live in AkulavBox's database. Signing in, out, changing a password, or "sign out everywhere" applies to every app at once.
 - **The Admin console** (`/admin`, admins only) manages accounts for all apps: create and delete them, reset passwords, change roles, sign people out, and set the size of each account's storage. Every account can use every app; its storage is the only limit.
-- **Your profile** (`/profile`, from the account menu): picture, username, password, recent sign-ins, your storage and the theme, for every app.
+- **Your profile** (`/profile`, from the account menu): picture, username, password, recent sign-ins and your storage, for every app.
 - **Server settings** (`/settings`, admins, from the account menu): a Dashboard (the server, the link downloader), Storage (the disk and the storage check), Backup & restore, and the Activity log.
 - **One storage space per account.** What Trove and e-Management store all counts towards it, like a Google account's storage.
 - **AI connectors** (`/connect`): let Claude (on the web, desktop or phone, through its custom connectors) or Claude Code and any other MCP client read your apps and, if you allow it per app, change them. Tokens or a one-click OAuth sign-in; every app is covered.
@@ -58,13 +58,13 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Download from a link** | Paste a YouTube, Vimeo, SoundCloud or other link (playlists and channels too). Title, creator, date, cover and length are filled in, and video is kept as space-efficient AV1, encoded on the GPU when it can (NVIDIA, Intel, AMD). Age-restricted videos work with your saved sign-in cookies. yt-dlp and ffmpeg install themselves |
 | **Videos and books** | Video collections with play-all and shuffle, a Creators view, **save any video as a song**, **trim** (fast lossless or frame-exact), covers generated automatically, participants, tags, series, and ratings. The EPUB reader remembers your page |
 | **Documents** (e-Management) | Two separate spaces per account, *Personal* and *Serviciu* (work), each with its own categories, tags and documents with up to 10 attachments of 50 MB; PDFs and images open in the browser; export and import of a whole space |
-| **Budget** (Florin) | Transactions in 30+ currencies converted at stored rates, monthly budgets per category, a dashboard, analytics charts and CSV export |
+| **Budget** (Purse) | Transactions in 30+ currencies converted at stored rates, monthly budgets per category, a dashboard, analytics charts and CSV export |
 | **To-dos** (Tick) | Lists, tags, checklists, priorities, due dates and times, repeats, a quick-add line that understands "call mum tomorrow at 5pm #family !high every week", what you finished kept in sight in the board's Done column |
 | **AI connector** | An MCP server at `/mcp` with tools across every app (read, and with permission write), OAuth 2.1 with PKCE so Claude connects with just the address, revocable per-app tokens, and the same tools over plain HTTP |
 | **Accounts** | The Admin console: one storage space per account for every app, roles, password resets and "sign out everywhere" |
 | **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, and a **storage check** |
 | **Security** | Revocable sessions, sign-in rate limiting, timing-safe login, tokens kept out of logs and `Referer` headers, a sandbox for uploaded HTML and SVG, a strict Content-Security-Policy on every page (scripts only from the server, inline ones by hash), HSTS over HTTPS, and CSRF protection in every app |
-| **Polish** | Light, dark, and system themes, keyboard shortcuts (press `?` in Trove), installable as an app, offline and update banners |
+| **Polish** | One dark theme across every app, keyboard shortcuts (press `?` in Trove), installable as an app, offline and update banners |
 
 ## 🧰 Requirements
 
@@ -89,7 +89,7 @@ To check that everything works, run the built-in test suite. It starts a throwaw
 npm run check
 ```
 
-`npm run lint` is the fast part: every file parses, Trove's, Florin's and Tick's `index.html` preload every module, and the version matches across `package.json`, the lockfile and the changelog. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push and pull request, on Linux (Node 22.13 and 24, with and without the optional native modules) and Windows, plus `npm audit`.
+`npm run lint` is the fast part: every file parses, Trove's, Purse's and Tick's `index.html` preload every module, and the version matches across `package.json`, the lockfile and the changelog. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs both on every push and pull request, on Linux (Node 22.13 and 24, with and without the optional native modules) and Windows, plus `npm audit`.
 
 No page needs a build step: edit the files and reload.
 
@@ -104,7 +104,7 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `PORT` / `HOST` | `3000` / `0.0.0.0` | Where the server listens |
 | `DATA_DIR` (or `STORAGE_DIR`) | `./data` | Where every app's database and files live. An older install with `./storage` and no `./data` keeps using it |
 | `PUBLIC_URL` | | The server's public address, e.g. `https://cloud.example.com`, for the AI connector |
-| `TRUST_PROXY` | off | Set to `1` behind a reverse proxy, so rate limiting sees real client IPs and cookies are marked `Secure` on HTTPS |
+| `TRUST_PROXY` | `loopback` | Which reverse proxies to believe about the visitor's address and HTTPS (`X-Forwarded-For`/`-Proto`/`-Host`). The default trusts a proxy on the same machine, so sign-ins, the activity log and rate limiting see real addresses. A proxy in Docker or on another host: `uniquelocal`, its address or range, or `1` for any; `0` for none |
 | `TRASH_DAYS` | `30` | How long deleted items stay in Trove's trash |
 | `DISK_RESERVE_MB` | `512` | Uploads are refused when they would leave less free disk than this |
 | `TOKEN_TTL` | `7d` | Sign-in lifetime. Active sessions renew themselves daily |
@@ -116,6 +116,7 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `VIDEO_AV1` | on | `off` keeps downloaded video in whatever format the site serves |
 | `VIDEO_ENCODER` | `auto` | AV1 encoder: `auto` uses a GPU that can encode AV1 (NVIDIA NVENC, Intel Quick Sync, AMD AMF, VA-API on Linux) when one works, else the CPU; `cpu` never uses the GPU; or name one (`av1_nvenc`, `av1_qsv`, `av1_amf`, `av1_vaapi`) |
 | `DOWNLOAD_PARALLEL` | `3` | Downloads running at the same time |
+| `IDLE_RELEASE_SECONDS` | `120` | After this long with no requests, the server releases SQLite's page caches and e-Management's open databases (reopened on the next request) |
 | `ENCODE_THREADS` | half the cores | Threads the CPU AV1 encoder (and its decoder) may use; `0` gives it every core. GPU encoders aren't affected |
 | `ENCODE_BACKLOG` | `4` | Downloaded videos that may wait for the AV1 encoder without holding a download slot |
 | `DOWNLOAD_STALL_SECONDS` | `180` | A download that receives nothing for this long is stopped and retried |
@@ -185,7 +186,7 @@ data/
     personal/ansc.db, uploads/  e-Management: the Personal space
     work/ansc.db, uploads/      e-Management: the Serviciu (work) space and the account's activity log
   budget/
-    florin.db                   Florin: categories, transactions, exchange rates
+    florin.db                   Purse: categories, transactions, exchange rates
   tasks/
     tasks.db                    Tick: lists, tasks, tags
   temp/                         unfinished uploads (cleared after 24 h)
@@ -204,12 +205,12 @@ node scripts/backup.js check --fix                                           # t
 
 You can also stop the server and copy the data folder **together with your `MASTER_KEY`**. AkulavBox's files can't be decrypted without the key.
 
-e-Management can also export and import a single space (Setări → Copie de rezervă), and Florin exports transactions as CSV.
+e-Management can also export and import a single space (Setări → Copie de rezervă), and Purse exports transactions as CSV.
 
 ## 🛠️ Tech stack
 
 - **Server:** one [Fastify](https://fastify.dev/) 5 process in CommonJS: AkulavBox, the launcher and the console in `src/`, and each other app as a Fastify plugin in `apps/`. The built-in `node:sqlite`, JWT, bcrypt, archiver and sharp
-- **Pages:** Trove, Florin and Tick are Vue 3 (served locally) with Tailwind compiled by the server into a cached stylesheet, plain ES modules with no build step; e-Management is Vue 3 served locally; the launcher, sign-in page and Admin console are plain JavaScript
+- **Pages:** Trove, Purse and Tick are Vue 3 (served locally) with Tailwind compiled by the server into a cached stylesheet, plain ES modules with no build step; e-Management is Vue 3 served locally; the launcher, sign-in page and Admin console are plain JavaScript
 
 ## 📚 Documentation
 

@@ -7,14 +7,6 @@ const store = {
   set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
 };
 
-// ---------- theme (shared by every app: akulavTheme, applied before paint by hub/theme.js) ----------
-export function toggleTheme() {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  store.set('akulavTheme', next);
-  document.documentElement.dataset.theme = next;
-  return next;
-}
-
 // ---------- session ----------
 function decode(token) {
   try {

@@ -52,7 +52,7 @@ module.exports = async function routes(router) {
     ];
     for (const s of sources) {
       try {
-        const r = await fetch(s.url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'florin-budget-app' } });
+        const r = await fetch(s.url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'akulavbox-purse' } });
         if (!r.ok) continue;
         const rates = s.pick(await r.json());
         if (!rates || typeof rates !== 'object') continue;

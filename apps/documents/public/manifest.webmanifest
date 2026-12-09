@@ -6,8 +6,8 @@
   "start_url": "/docs/",
   "scope": "/docs/",
   "display": "standalone",
-  "background_color": "#f3f5f8",
-  "theme_color": "#1d4e89",
+  "background_color": "#0a0c11",
+  "theme_color": "#0a0c11",
   "icons": [
     { "src": "/docs/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "/docs/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },

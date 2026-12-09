@@ -1,4 +1,4 @@
-// What every Vue app of the server (Florin, Tick) needs around its own routes, as Fastify helpers:
+// What every Vue app of the server (Purse, Tick) needs around its own routes, as Fastify helpers:
 //   - its security headers: a CSP that allows Vue's template compiler ('unsafe-eval'), Tailwind's
 //     <style> tags, the server's own fonts (hub/fonts/), and the page's one inline script (the import map) by hash
 //   - an /api scope with the CSRF header check (X-Requested-With: <app>) and JSON errors

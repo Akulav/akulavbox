@@ -1,4 +1,4 @@
-// Shared state of the page: who is signed in, the theme, toasts, and the reference data
+// Shared state of the page: who is signed in, toasts, and the reference data
 // (categories, currencies) every page uses. `store.version` goes up after any change, and
 // pages that load data watch it to reload.
 import { reactive, computed, watch } from 'vue';
@@ -6,15 +6,13 @@ import { api } from './api.js';
 
 export const store = reactive({
   user: undefined, // undefined = loading, null = no access
-  error: null, // e.g. Florin is turned off for this account
+  error: null, // e.g. Purse is turned off for this account
   config: { version: '' },
   version: 0,
   categories: [],
   currencies: [],
   txModal: null, // null | { transaction, defaults }
   toasts: [],
-  themePref: readPref(),
-  systemDark: matchMedia('(prefers-color-scheme: dark)').matches,
 });
 
 /* ───────────── Account ───────────── */
@@ -44,39 +42,8 @@ export function bump() {
 export const openTransaction = (transaction = null, defaults = {}) => (store.txModal = { transaction, defaults });
 export const closeTransaction = () => (store.txModal = null);
 
-/* ───────────── Theme (shared by every app: akulavTheme, see hub/theme.js) ───────────── */
-function readPref() {
-  try {
-    return localStorage.getItem('akulavTheme') || 'system';
-  } catch {
-    return 'system';
-  }
-}
-export const isDark = computed(() => store.themePref === 'dark' || (store.themePref === 'system' && store.systemDark));
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => (store.systemDark = e.matches));
-// the account menu or another tab changed it
-window.addEventListener('akb-theme', (e) => (store.themePref = e.detail.preference));
-window.addEventListener('storage', (e) => e.key === 'akulavTheme' && (store.themePref = e.newValue || 'system'));
-watch(
-  [isDark, () => store.themePref],
-  ([dark, pref]) => {
-    document.documentElement.classList.toggle('dark', dark);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    try {
-      if (pref !== readPref()) localStorage.setItem('akulavTheme', pref);
-    } catch {
-      /* storage unavailable */
-    }
-  },
-  { immediate: true },
-);
-
 /** Concrete colors for the charts (SVG attributes need real values) */
-export const chartTheme = computed(() =>
-  isDark.value
-    ? { grid: '#222632', axis: '#868d9c', text: '#f2f4f8', muted: '#2c313d', surface: '#13161d', spend: '#3987e5', income: '#199e70', prev: '#606776' }
-    : { grid: '#e5e8ef', axis: '#585f6e', text: '#141821', muted: '#d5d9e2', surface: '#ffffff', spend: '#2a78d6', income: '#1baf7a', prev: '#a9afbd' },
-);
+export const chartTheme = computed(() => ({ grid: '#222632', axis: '#868d9c', text: '#f2f4f8', muted: '#2c313d', surface: '#13161d', spend: '#3987e5', income: '#199e70', prev: '#606776' }));
 
 /* ───────────── Toasts ───────────── */
 function push(message, type) {

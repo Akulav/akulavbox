@@ -111,7 +111,7 @@ const ACCOUNT_TOOLS = [
     name: 'akulavbox_changes', app: null, write: false, title: 'Change log',
     description: 'The account’s log of changes, newest first: everything added, changed or deleted in the apps this connector may read, who did it (the account’s own pages, or an AI connector and which one), and every tool call that changed something. Use it to see what happened recently, or to check what an AI did. Continue with `before` (the `next` of the last answer).',
     input: {
-      app: { type: 'string', enum: apps.APPS.map((a) => a.id), description: 'Only this app (box = Trove, documents = e-Management, budget = Florin, tasks = Tick)' },
+      app: { type: 'string', enum: apps.APPS.map((a) => a.id), description: 'Only this app (box = Trove, documents = e-Management, budget = Purse, tasks = Tick)' },
       only_ai: { type: 'boolean', description: 'Only what AI connectors did' },
       search: { type: 'string', description: 'Text to look for in what changed' },
       before: { type: 'integer', description: 'Continue after this entry (the `next` of the last answer)' },

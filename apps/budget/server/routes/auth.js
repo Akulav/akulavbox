@@ -5,7 +5,7 @@ const { CURRENCY_CODES } = require('../currencies.js');
 const { str, num, oneOf, round2 } = require('../util.js');
 
 // Signing in, out and passwords are handled by the server's shared pages (/login, the account
-// profile); Florin only keeps the display name, main currency and overall monthly budget.
+// profile); Purse only keeps the display name, main currency and overall monthly budget.
 module.exports = async function routes(router) {
   router.get('/me', { preHandler: requireAuth }, async (req, reply) => reply.send({ user: publicUser(req.user) }));
 

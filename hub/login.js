@@ -1,4 +1,4 @@
-import { icon, mark, lockup, appTile, esc, session, saveSession, forgetSession, safeNext, toggleTheme, madeBy } from './common.js';
+import { icon, mark, lockup, appTile, esc, session, saveSession, forgetSession, safeNext, madeBy } from './common.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -10,10 +10,6 @@ $('mark').innerHTML = mark(52);
 $('lock-chip').innerHTML = `${icon('shield')}Encrypted at rest with AES-256`;
 $('u-wrap').insertAdjacentHTML('afterbegin', icon('user'));
 $('p-wrap').insertAdjacentHTML('afterbegin', icon('key'));
-const themeBtn = $('theme');
-const paintTheme = () => { themeBtn.innerHTML = icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon'); };
-paintTheme();
-themeBtn.onclick = () => { toggleTheme(); paintTheme(); };
 
 // The apps behind this sign-in, from the server's one list (the launcher shows each account the ones it may use)
 const where = (apps) => [...apps.map((a) => [a.path.replace(/\/$/, ''), a.name]), ['/admin', 'the Admin console'], ['/connect', 'AI connectors'], ['/oauth', 'connect an AI app']];

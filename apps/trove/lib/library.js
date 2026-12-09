@@ -67,7 +67,8 @@ const insertSys = db.prepare('INSERT INTO folders (id, owner_id, parent_id, name
 const keyOf = db.prepare('SELECT system_key FROM folders WHERE id = ?');
 
 function ensureSystemFolder(userId, key) {
-  const def = SYSTEM[key];
+  // own keys only: 'constructor' or 'toString' from a URL must not pass as a folder
+  const def = Object.hasOwn(SYSTEM, key) ? SYSTEM[key] : null;
   if (!def) throw new Error('Unknown system folder');
   const parentId = def.parent ? ensureSystemFolder(userId, def.parent) : null;
   const row = sysFolder.get(userId, key);

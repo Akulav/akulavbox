@@ -5,7 +5,7 @@ import { api, account, refreshAccount, parseDbDate, storage, app } from '../lib/
 import { toast, attempt } from '../lib/ui.js';
 
 // Trove settings (#/settings): what only Trove has. The account itself (picture, username, password,
-// sign-ins, theme) is AkulavBox's Profile, /profile.
+// sign-ins) is AkulavBox's Profile, /profile.
 export default {
   components: { Icon, BrandMark, MadeBy },
   template: /*html*/`
@@ -15,7 +15,7 @@ export default {
       <div class="space-y-5 stagger">
       <a href="/profile" class="panel p-5 flex items-center gap-4 hover:border-accent/50 transition-colors">
         <span class="w-10 h-10 rounded-xl bg-accent/15 text-accent grid place-items-center shrink-0"><Icon name="user" :size="20" /></span>
-        <div class="flex-1 min-w-0"><p class="font-semibold">Your AkulavBox profile</p><p class="text-xs text-muted">Picture, username, password, sign-ins, storage and theme, for every app.</p></div>
+        <div class="flex-1 min-w-0"><p class="font-semibold">Your AkulavBox profile</p><p class="text-xs text-muted">Picture, username, password, sign-ins and storage, for every app.</p></div>
         <Icon name="chevron-right" :size="18" class="text-muted" />
       </a>
 
@@ -58,7 +58,7 @@ export default {
 
       <section class="panel p-5 md:p-6">
         <h2 class="title text-lg mb-1">Appearance</h2>
-        <p class="text-muted text-[13.5px] mb-5">Saved in this browser. The theme is in your <a href="/profile" class="text-accent hover:underline">profile</a>.</p>
+        <p class="text-muted text-[13.5px] mb-5">Saved in this browser.</p>
         <div class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div><p class="font-medium text-[14px]">Background animation</p><p class="text-xs text-muted">Slowly drifting colours behind Trove. Turn it off to save battery.</p></div>
