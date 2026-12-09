@@ -10,6 +10,7 @@ const { usage } = require('../db');
 const usedBy = (userId) => usage.get(db, userId);
 /** Change that counter by delta bytes (never below 0) */
 const addUsage = (userId, delta) => usage.add(db, userId, delta);
+const stream = require('stream');
 const { pipeline } = require('stream/promises');
 
 // ---------------------------------------------------------------------------
@@ -50,9 +51,10 @@ function readRange(file, start, end) {
   const filePath = diskPathOf(file);
   const raw = fs.createReadStream(filePath, { start, end });
   if (!file.is_encrypted) return raw;
-  const d = ctrAt(file.iv_hex, start);
-  raw.on('error', (e) => d.destroy(e));
-  return raw.pipe(d);
+  // stream.pipeline, not .pipe(): when the reader stops early (a browser closing a video, which
+  // aborts its Range request) the decipher is destroyed, and only pipeline closes the file under it.
+  // With .pipe() every opened video left a file handle and its buffers open for good.
+  return stream.pipeline(raw, ctrAt(file.iv_hex, start), () => {});
 }
 
 /** Readable stream of a whole stored file (decrypted) */

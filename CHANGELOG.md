@@ -2,6 +2,11 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 9.1.1 (2026-12-09)
+
+### Fixed
+- **Opening and closing videos no longer makes the server's memory grow.** When you closed a video (or skipped ahead in it), the browser stopped its download, but the server kept the file open with its read buffers, for good: two or more files per video opened, until the server restarted. They're closed now. The background check that reads each new video's format had the same leak and is fixed with it.
+
 ## 9.1.0 (2026-12-09)
 
 ### Added
