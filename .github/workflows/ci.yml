@@ -1,12 +1,11 @@
-# CI: static checks, then the Rust unit tests and the end-to-end test (scripts/check.js) on Linux
-# and Windows. The end-to-end test boots the release build with a temporary data folder and
-# stand-ins for yt-dlp and ffmpeg, so it needs no secrets and no network beyond the crates.
+# CI: quick static checks and the dependency audit. GitHub never compiles the server: the machines
+# that run AkulavBox build it themselves from the source (npm start is cargo run), and the unit and
+# end-to-end tests run locally before each release (npm test, npm run check).
 name: CI
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -18,15 +17,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    shell: bash
-
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,49 +31,15 @@ jobs:
       - run: npm run lint
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: server
+          components: rustfmt
       - name: Format
         run: cargo fmt --manifest-path server/Cargo.toml --check
-      - name: Clippy
-        run: cargo clippy --manifest-path server/Cargo.toml --all-targets --locked -- -D warnings
-
-  test:
-    # a fixed label: a skipped matrix job would otherwise show the raw expression
-    name: Test (${{ matrix.label }})
-    needs: lint
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { label: Linux, os: ubuntu-latest }
-          - { label: Windows, os: windows-latest }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: server
-      # Node runs only the checks (no npm packages), and the yt-dlp and ffmpeg stand-ins
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Unit tests
-        run: cargo test --manifest-path server/Cargo.toml --locked
-      - name: Build
-        run: cargo build --manifest-path server/Cargo.toml --release --locked
-      - name: End-to-end check
-        run: npm run check
 
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # known vulnerabilities in the crates fail the build
+    # known vulnerabilities in the crates fail the run
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

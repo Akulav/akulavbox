@@ -2,6 +2,11 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 11.0.4 (2026-12-17)
+
+### Changed
+- Every version now has a GitHub Release, with its changelog entry as notes and only the source code (`.tar.gz`, `.zip`): machines that run AkulavBox build it themselves. GitHub no longer compiles or tests the server; it checks the pages, the formatting and the dependency advisories.
+
 ## 11.0.3 (2026-12-17)
 
 ### Fixed
