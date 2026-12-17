@@ -2,6 +2,11 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 11.0.2 (2026-12-17)
+
+### Fixed
+- **`npm start` starts the server again.** In 11.0.0 and 11.0.1 it stopped at once with "`cargo run` could not determine which binary to run", because the crate also holds the `build-css` tool; the server is now `cargo run`'s default. The first start after updating compiles the server, which takes a few minutes on a small machine; later starts are quick.
+
 ## 11.0.1 (2026-12-17)
 
 ### Fixed

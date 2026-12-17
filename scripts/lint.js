@@ -6,6 +6,7 @@
 //     and every module has a <link rel="modulepreload">
 //   - every page with Tailwind styles has its built stylesheet (cargo run --bin build-css)
 //   - server/Cargo.toml, package.json, package-lock.json and CHANGELOG.md agree on the version
+//   - server/Cargo.toml names the server as cargo run's default (npm start)
 // No dependencies and no network.
 
 const fs = require('fs');
@@ -81,7 +82,10 @@ for (const [file, how] of [
 
 // 3. one version everywhere
 const pkg = require(path.join(root, 'package.json'));
-const crate = /^version\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'server', 'Cargo.toml'), 'utf-8'))?.[1];
+const cargoToml = fs.readFileSync(path.join(root, 'server', 'Cargo.toml'), 'utf-8');
+const crate = /^version\s*=\s*"([^"]+)"/m.exec(cargoToml)?.[1];
+// `npm start` is `cargo run`, which refuses to guess between the server and build-css
+if (!/^default-run\s*=\s*"akulavbox"/m.test(cargoToml)) problems.push('server/Cargo.toml needs default-run = "akulavbox", or `npm start` (cargo run) cannot start the server.');
 if (crate !== pkg.version) problems.push(`server/Cargo.toml says ${crate}, package.json says ${pkg.version}.`);
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf-8'));
 if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) problems.push(`package-lock.json says ${lock.version}, package.json says ${pkg.version}. Run: npm install --package-lock-only --ignore-scripts`);

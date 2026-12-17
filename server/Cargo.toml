@@ -1,12 +1,14 @@
 [package]
 name = "akulavbox"
-version = "11.0.1"
+version = "11.0.2"
 edition = "2024"
 rust-version = "1.85"
 description = "A self-hosted personal cloud: one account for Trove (encrypted files and media) and Tick, with an AI connector (MCP)."
 authors = ["Akulav"]
 license-file = "../LICENSE"
 publish = false
+# `cargo run` (and so `npm start`) starts the server; `build-css` is a tool run by name
+default-run = "akulavbox"
 
 [[bin]]
 name = "akulavbox"
