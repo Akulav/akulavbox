@@ -2,6 +2,11 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 11.0.1 (2026-12-17)
+
+### Fixed
+- **Uploads take less than half the CPU** (4 ms → 1.7 ms of the server's time for a small file, 7.5 ms → 3.7 ms for 1 MB). The free-disk check on every upload chunk asked the system each time, which is slow on Windows; a reading is now reused for two seconds while the disk is far from full (within 1 GB of `DISK_RESERVE_MB` it still asks every time). A file sent in one piece also skips a temporary file it didn't need.
+
 ## 11.0.0 (2026-12-17)
 
 AkulavBox's server is rewritten in Rust, and e-Management and Purse are gone. An existing server upgrades in place: the same data folder, `.env` and keys, and nobody is signed out. See "Upgrading to 11.0" in the README.

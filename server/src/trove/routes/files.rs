@@ -550,7 +550,11 @@ async fn receive_chunk(
     }
     let iv_hex = if offset == 0 {
         let iv = crate::util::random_hex(16);
-        std::fs::write(&meta_path, json!({ "iv": iv }).to_string())?;
+        // only a later chunk needs the IV from disk: a file sent in one piece (most are) skips the
+        // sidecar, which is two file operations fewer, and those are slow on some systems
+        if fields.total_chunks > 1 {
+            std::fs::write(&meta_path, json!({ "iv": iv }).to_string())?;
+        }
         iv
     } else {
         let meta: Option<Value> = std::fs::read(&meta_path).ok().and_then(|b| serde_json::from_slice(&b).ok());

@@ -1,6 +1,6 @@
 [package]
 name = "akulavbox"
-version = "11.0.0"
+version = "11.0.1"
 edition = "2024"
 rust-version = "1.85"
 description = "A self-hosted personal cloud: one account for Trove (encrypted files and media) and Tick, with an AI connector (MCP)."
