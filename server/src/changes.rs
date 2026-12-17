@@ -107,12 +107,12 @@ pub fn describe(method: &Method, path: &str, app: &str, body: Option<&Value>) ->
         Method::DELETE => "Deleted".to_owned(),
         ref m => m.to_string(),
     };
-    if *method == Method::POST {
-        if let Some(last) = parts.last().filter(|l| COMMANDS.contains(l)) {
-            let mut c = last.chars();
-            verb = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default().replace('-', " ");
-            parts.pop();
-        }
+    if *method == Method::POST
+        && let Some(last) = parts.last().filter(|l| COMMANDS.contains(l))
+    {
+        let mut c = last.chars();
+        verb = c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default().replace('-', " ");
+        parts.pop();
     }
     let what: Vec<String> = parts
         .iter()

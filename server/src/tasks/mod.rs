@@ -153,12 +153,11 @@ async fn page_or_file(State(state): State<AppState>, Path(rest): Path<String>, h
     if rest.starts_with("api/") {
         return crate::http::json_status(StatusCode::NOT_FOUND, json!({ "error": "Not found" }));
     }
-    if rest != "index.html" {
-        if let Some(file) = crate::statics::safe_join(&state.cfg.web("apps/tasks/public"), &rest) {
-            if let Some(res) = crate::statics::send(&file, &headers, "public, max-age=0").await {
-                return res;
-            }
-        }
+    if rest != "index.html"
+        && let Some(file) = crate::statics::safe_join(&state.cfg.web("apps/tasks/public"), &rest)
+        && let Some(res) = crate::statics::send(&file, &headers, "public, max-age=0").await
+    {
+        return res;
     }
     page(State(state), headers, req).await
 }

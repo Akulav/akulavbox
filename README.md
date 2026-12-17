@@ -13,7 +13,7 @@ A home for apps that share **one account and one storage space**: Trove (encrypt
 [![Build](https://img.shields.io/github/actions/workflow/status/Akulav/akulavbox/ci.yml?branch=main&style=for-the-badge&label=build)](https://github.com/Akulav/akulavbox/actions/workflows/ci.yml)
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-5c6270?style=flat-square)
-![Rust](https://img.shields.io/badge/Rust-%E2%89%A5%201.85-b7410e?style=flat-square&logo=rust&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-%E2%89%A5%201.89-b7410e?style=flat-square&logo=rust&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white)
 ![License](https://img.shields.io/badge/license-source--available-5c6270?style=flat-square)
 
@@ -64,7 +64,7 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 
 ## 🧰 Requirements
 
-- **To run it:** the `akulavbox` program, built from `server/` with [Rust](https://rustup.rs/) **1.85 or later** (`cargo build --release`; the result is `server/target/release/akulavbox`). Nothing else: SQLite is built in, and thumbnails, zips and encryption are done by the server itself.
+- **To run it:** the `akulavbox` program, built from `server/` with [Rust](https://rustup.rs/) **1.89 or later** (`rustup update` for an older one) (`cargo build --release`; the result is `server/target/release/akulavbox`). Nothing else: SQLite is built in, and thumbnails, zips and encryption are done by the server itself.
 - **For link downloads:** yt-dlp and ffmpeg, which install themselves into `data/tools/` (or set `YTDLP_PATH` / `FFMPEG_PATH`). With Node.js installed, yt-dlp uses it for YouTube's full format list.
 - **To work on it:** Node.js **22.13 or later** runs the checks and scripts (`npm run check`, `lint`, `bench`); it needs no npm packages.
 

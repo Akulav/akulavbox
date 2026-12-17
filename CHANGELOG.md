@@ -2,6 +2,12 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 11.0.3 (2026-12-17)
+
+### Fixed
+- Dependencies: the bundled SQLite is updated for CVE-2026-119375 (`rusqlite` 0.44, RUSTSEC-2026-0459), and `zip` 9.9 replaces 4.6 for six advisories about unpacking zips (AkulavBox only writes zips, for folder and album downloads, so those never applied here, but the audit in CI flagged them).
+- Building the server now needs **Rust 1.89 or later** (was 1.85), which the new versions require. Run `rustup update` before updating if `rustc --version` is older.
+
 ## 11.0.2 (2026-12-17)
 
 ### Fixed

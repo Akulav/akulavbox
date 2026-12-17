@@ -154,10 +154,11 @@ fn scan_now(cfg: &Config, c: &Connection) -> rusqlite::Result<Report> {
             let m = NAME_RE.captures(&fname);
             let row = m.as_ref().and_then(|m| by_id.get(&m[1]).copied());
             // the row's own copy is gone but this one has the data: it's how clean() repairs the row
-            if let Some(r) = row {
-                if r.owner == dname && !dir.join(format!("{}.{}", r.id, ext(r.encrypted))).exists() {
-                    continue;
-                }
+            if let Some(r) = row
+                && r.owner == dname
+                && !dir.join(format!("{}.{}", r.id, ext(r.encrypted))).exists()
+            {
+                continue;
             }
             let reason = if owner.is_none() {
                 "account was deleted"
@@ -288,43 +289,43 @@ pub fn clean(cfg: &Config, c: &Connection, orphans: bool, missing: bool, fix_usa
     if orphans {
         let mut recover_into: HashMap<String, String> = HashMap::new();
         for o in &report.orphans {
-            if o.plain {
-                if let Some(owner) = &o.owner {
-                    // a readable shared file that lost its row: give it back to its owner
-                    let r: rusqlite::Result<()> = (|| {
-                        let folder = match recover_into.get(owner) {
-                            Some(f) => f.clone(),
-                            None => {
-                                let hit: Option<String> = crate::db::scalar(
-                                    c,
-                                    "SELECT id FROM folders WHERE owner_id = ? AND parent_id IS NULL AND name = 'Recovered files' AND trashed_at IS NULL AND system_key IS NULL",
-                                    [owner],
-                                )?;
-                                let id = hit.unwrap_or_else(|| {
-                                    let id = crate::util::uuid();
-                                    let _ = c.execute(
-                                        "INSERT INTO folders (id, owner_id, parent_id, name) VALUES (?, ?, NULL, 'Recovered files')",
-                                        [&id, owner],
-                                    );
-                                    id
-                                });
-                                recover_into.insert(owner.clone(), id.clone());
+            if o.plain
+                && let Some(owner) = &o.owner
+            {
+                // a readable shared file that lost its row: give it back to its owner
+                let r: rusqlite::Result<()> = (|| {
+                    let folder = match recover_into.get(owner) {
+                        Some(f) => f.clone(),
+                        None => {
+                            let hit: Option<String> = crate::db::scalar(
+                                c,
+                                "SELECT id FROM folders WHERE owner_id = ? AND parent_id IS NULL AND name = 'Recovered files' AND trashed_at IS NULL AND system_key IS NULL",
+                                [owner],
+                            )?;
+                            let id = hit.unwrap_or_else(|| {
+                                let id = crate::util::uuid();
+                                let _ = c.execute(
+                                    "INSERT INTO folders (id, owner_id, parent_id, name) VALUES (?, ?, NULL, 'Recovered files')",
+                                    [&id, owner],
+                                );
                                 id
-                            }
-                        };
-                        let id = o.name.trim_end_matches(".plain");
-                        let name = format!("Recovered {}.{}", crate::util::take_chars(id, 8), sniff_ext(&o.path));
-                        c.execute(
-                            "INSERT INTO files (id, owner_id, folder_id, filename, size_bytes, mime_type, is_encrypted, iv_hex, created_at)
+                            });
+                            recover_into.insert(owner.clone(), id.clone());
+                            id
+                        }
+                    };
+                    let id = o.name.trim_end_matches(".plain");
+                    let name = format!("Recovered {}.{}", crate::util::take_chars(id, 8), sniff_ext(&o.path));
+                    c.execute(
+                        "INSERT INTO files (id, owner_id, folder_id, filename, size_bytes, mime_type, is_encrypted, iv_hex, created_at)
                              VALUES (?, ?, ?, ?, ?, ?, 0, NULL, datetime('now'))",
-                            params![id, owner, folder, name, o.bytes as i64, super::mime::guess(&name, None)],
-                        )?;
-                        Ok(())
-                    })();
-                    if r.is_ok() {
-                        recovered += 1;
-                        continue;
-                    }
+                        params![id, owner, folder, name, o.bytes as i64, super::mime::guess(&name, None)],
+                    )?;
+                    Ok(())
+                })();
+                if r.is_ok() {
+                    recovered += 1;
+                    continue;
                 }
             }
             let gone = if o.dir { std::fs::remove_dir_all(&o.path) } else { std::fs::remove_file(&o.path) };
@@ -335,10 +336,10 @@ pub fn clean(cfg: &Config, c: &Connection, orphans: bool, missing: bool, fix_usa
         }
         // folders of deleted accounts that are now empty
         for o in &report.orphans {
-            if let Some(owner) = &o.owner {
-                if crate::db::scalar::<i64>(c, "SELECT 1 FROM users WHERE id = ?", [owner])?.is_none() {
-                    let _ = std::fs::remove_dir(cfg.users_dir.join(owner));
-                }
+            if let Some(owner) = &o.owner
+                && crate::db::scalar::<i64>(c, "SELECT 1 FROM users WHERE id = ?", [owner])?.is_none()
+            {
+                let _ = std::fs::remove_dir(cfg.users_dir.join(owner));
             }
         }
     }

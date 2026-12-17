@@ -41,20 +41,20 @@ pub fn clean(input: Option<&Value>, due_date: Option<&str>) -> Result<Option<Val
     let mut rule = Map::new();
     rule.insert("every".into(), json!(every as i64));
     rule.insert("unit".into(), json!(unit));
-    if unit == "week" {
-        if let Some(days) = input.get("weekdays").and_then(Value::as_array) {
-            let mut out: Vec<i64> = Vec::new();
-            for d in days {
-                if let Some(n) = crate::js::int(Some(d)).filter(|n| (0..=6).contains(n)) {
-                    if !out.contains(&n) {
-                        out.push(n);
-                    }
-                }
+    if unit == "week"
+        && let Some(days) = input.get("weekdays").and_then(Value::as_array)
+    {
+        let mut out: Vec<i64> = Vec::new();
+        for d in days {
+            if let Some(n) = crate::js::int(Some(d)).filter(|n| (0..=6).contains(n))
+                && !out.contains(&n)
+            {
+                out.push(n);
             }
-            out.sort_unstable();
-            if !out.is_empty() {
-                rule.insert("weekdays".into(), json!(out));
-            }
+        }
+        out.sort_unstable();
+        if !out.is_empty() {
+            rule.insert("weekdays".into(), json!(out));
         }
     }
     if unit == "month" {

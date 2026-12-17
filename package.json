@@ -1,6 +1,6 @@
 {
   "name": "akulavbox",
-  "version": "11.0.2",
+  "version": "11.0.3",
   "description": "A self-hosted personal cloud: one account and one storage space for Trove (encrypted files and media) and Tick, with an AI connector (MCP). The server is Rust (server/); Node runs only the checks and scripts.",
   "author": "Akulav",
   "license": "SEE LICENSE IN LICENSE",

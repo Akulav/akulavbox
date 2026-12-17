@@ -381,20 +381,20 @@ fn pump_loop(state: AppState) {
                 lock(&d.slots).insert(id.clone());
                 let st = state.clone();
                 tokio::spawn(async move {
-                    if let Err(e) = jobs::run(&st, &id).await {
-                        if !e.cancelled {
-                            let jid = id.clone();
-                            let msg = crate::util::take_chars(&e.message, 500);
-                            let _ = st
-                                .db
-                                .call(move |c| {
-                                    if job_status(c, &jid)?.as_deref() != Some("cancelled") {
-                                        update(c, &jid, &[("status", json!("error")), ("speed", Value::Null), ("error", json!(msg))])?;
-                                    }
-                                    Ok(())
-                                })
-                                .await;
-                        }
+                    if let Err(e) = jobs::run(&st, &id).await
+                        && !e.cancelled
+                    {
+                        let jid = id.clone();
+                        let msg = crate::util::take_chars(&e.message, 500);
+                        let _ = st
+                            .db
+                            .call(move |c| {
+                                if job_status(c, &jid)?.as_deref() != Some("cancelled") {
+                                    update(c, &jid, &[("status", json!("error")), ("speed", Value::Null), ("error", json!(msg))])?;
+                                }
+                                Ok(())
+                            })
+                            .await;
                     }
                     lock(&st.jobs.downloader.running).remove(&id);
                     st.jobs.downloader.release_slot(&id);
@@ -488,10 +488,10 @@ pub fn add_trim(c: &Connection, owner: &str, file_id: &str, start: f64, end: f64
     )?;
     let kind = v.as_ref().and_then(|v| sections.get(v["folder_id"].as_str().unwrap_or("")).copied());
     let (Some(v), Some(kind)) = (v, kind) else { return Err(AppError::bad("That video or song is no longer in your library.")) };
-    if let Some(d) = v["duration"].as_f64().filter(|d| *d > 0.0) {
-        if s >= d {
-            return Err(AppError::bad(format!("The start is after the end of the {}.", if kind == "audio" { "song" } else { "video" })));
-        }
+    if let Some(d) = v["duration"].as_f64().filter(|d| *d > 0.0)
+        && s >= d
+    {
+        return Err(AppError::bad(format!("The start is after the end of the {}.", if kind == "audio" { "song" } else { "video" })));
     }
     let url =
         format!("akulavbox:trim/{}?s={s:.3}&e={end:.3}&exact={}&copy={}", crate::js::string(v.get("id")), u8::from(exact), u8::from(copy));

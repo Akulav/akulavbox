@@ -313,10 +313,11 @@ pub fn json_with_cookies(v: Value, cookies: impl IntoIterator<Item = String>) ->
 
 /// Unknown /api routes answer in JSON; any other page goes to the 404 page.
 pub async fn not_found(State(state): State<AppState>, method: Method, uri: axum::http::Uri) -> Response {
-    if !uri.path().starts_with("/api/") && (method == Method::GET || method == Method::HEAD) {
-        if let Ok(html) = tokio::fs::read(state.cfg.web("hub/404.html")).await {
-            return (StatusCode::NOT_FOUND, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
-        }
+    if !uri.path().starts_with("/api/")
+        && (method == Method::GET || method == Method::HEAD)
+        && let Ok(html) = tokio::fs::read(state.cfg.web("hub/404.html")).await
+    {
+        return (StatusCode::NOT_FOUND, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
     }
     json_status(StatusCode::NOT_FOUND, serde_json::json!({ "error": "Not found" }))
 }

@@ -250,26 +250,25 @@ pub async fn static_or_404(
     headers: HeaderMap,
 ) -> Response {
     let path = uri.path();
-    if (method == axum::http::Method::GET || method == axum::http::Method::HEAD) && !path.starts_with("/api/") {
-        if let Some((rel, dir)) = path
+    if (method == axum::http::Method::GET || method == axum::http::Method::HEAD)
+        && !path.starts_with("/api/")
+        && let Some((rel, dir)) = path
             .strip_prefix("/hub/")
             .map(|r| (r, state.cfg.web("hub")))
             .or_else(|| path.strip_prefix('/').map(|r| (r, state.cfg.web("apps/trove/public"))))
-        {
-            if !rel.is_empty() && rel != "index.html" {
-                if let Some(file) = crate::statics::safe_join(&dir, rel) {
-                    let cache = if rel.ends_with(".woff2") && path.starts_with("/hub/") {
-                        "public, max-age=2592000"
-                    } else if [".png", ".ico", ".woff", ".woff2"].iter().any(|e| rel.ends_with(e)) {
-                        "public, max-age=86400"
-                    } else {
-                        "public, max-age=0"
-                    };
-                    if let Some(res) = crate::statics::send(&file, &headers, cache).await {
-                        return res;
-                    }
-                }
-            }
+        && !rel.is_empty()
+        && rel != "index.html"
+        && let Some(file) = crate::statics::safe_join(&dir, rel)
+    {
+        let cache = if rel.ends_with(".woff2") && path.starts_with("/hub/") {
+            "public, max-age=2592000"
+        } else if [".png", ".ico", ".woff", ".woff2"].iter().any(|e| rel.ends_with(e)) {
+            "public, max-age=86400"
+        } else {
+            "public, max-age=0"
+        };
+        if let Some(res) = crate::statics::send(&file, &headers, cache).await {
+            return res;
         }
     }
     crate::http::not_found(State(state), method, uri).await
