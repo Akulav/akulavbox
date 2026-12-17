@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Fast static checks (CI runs them before the end-to-end test; run them yourself with `npm run lint`):
-//   - every backend and browser file parses (src/, scripts/, apps/, hub/)
-//   - AkulavBox's and Purse's index.html keep the import map above the module preloads,
+// Fast static checks of the pages and scripts (CI runs them before the end-to-end test; run them
+// yourself with `npm run lint`; the Rust server has `cargo clippy` and `cargo fmt --check`):
+//   - every script and browser file parses (scripts/, apps/*/public, hub/)
+//   - Trove's and Tick's index.html keep the import map above the module preloads,
 //     and every module has a <link rel="modulepreload">
-//   - package.json, package-lock.json and CHANGELOG.md agree on the version
+//   - every page with Tailwind styles has its built stylesheet (cargo run --bin build-css)
+//   - server/Cargo.toml, package.json, package-lock.json and CHANGELOG.md agree on the version
 // No dependencies and no network.
 
 const fs = require('fs');
@@ -15,8 +17,6 @@ const root = path.join(__dirname, '..');
 const rel = (p) => path.relative(root, p).split(path.sep).join('/');
 const problems = [];
 
-// the apps' browser code is checked separately, as modules
-const NOT_BACKEND = /[\\/]apps[\\/](trove|budget|documents|tasks)[\\/]public([\\/]|$)/;
 function walk(dir, out = [], skip = null) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -36,27 +36,18 @@ const check = (file, asModule) => {
   try { execFileSync(process.execPath, ['--check', target], { stdio: 'pipe' }); }
   catch (e) { problems.push(`${rel(file)} doesn't parse:\n${String(e.stderr || e.message).split('\n').slice(0, 6).join('\n')}`); }
 };
-const backend = [...walk(path.join(root, 'src')), ...walk(path.join(root, 'scripts')), ...walk(path.join(root, 'test')), ...walk(path.join(root, 'apps'), [], NOT_BACKEND)];
+const backend = walk(path.join(root, 'scripts'));
 const trovePage = path.join(root, 'apps', 'trove', 'public');
 const frontend = walk(trovePage);
-// browser modules of the launcher, the Admin console, e-Management, Purse and Tick
-// (hub/lib/ holds third-party builds, served as they are: not ours to check)
-const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/]lib([\\/]|$)/),...walk(path.join(root, 'apps', 'documents', 'public')), ...walk(path.join(root, 'apps', 'budget', 'public')), ...walk(path.join(root, 'apps', 'tasks', 'public'))];
+// browser modules of the launcher, the Admin console and Tick (hub/lib/ and hub/vendor/ hold
+// third-party builds, served as they are: not ours to check)
+const pages = [...walk(path.join(root, 'hub'), [], /[\\/]hub[\\/](lib|vendor)([\\/]|$)/), ...walk(path.join(root, 'apps', 'tasks', 'public'))];
 for (const f of backend) check(f, false);
 for (const f of [...frontend, ...pages]) check(f, true);
 
 fs.rmSync(tmp, { recursive: true, force: true });
 
-// 1b. SQL: no numbered placeholders (?1). Node 22's node:sqlite can't bind them
-//     ("column index out of range"), while newer Node versions can, so tests on a new Node miss it.
-for (const f of backend) {
-  if (rel(f) === 'scripts/lint.js') continue;
-  fs.readFileSync(f, 'utf-8').split('\n').forEach((line, i) => {
-    if (/\b(SELECT|INSERT|UPDATE|DELETE|WHERE|VALUES)\b.*\?\d/.test(line)) problems.push(`${rel(f)}:${i + 1} uses a numbered SQL placeholder (?1). Use plain ? and pass the value again.`);
-  });
-}
-
-// 2. AkulavBox's and Purse's index.html: the import map must come first, and every module needs a
+// 2. Trove's and Tick's index.html: the import map must come first, and every module needs a
 //    preload (`base` is the URL the folder is served at)
 function checkPreloads(dir, base, modules, { importMap = true } = {}) {
   const name = `${rel(dir)}/index.html`;
@@ -71,21 +62,27 @@ function checkPreloads(dir, base, modules, { importMap = true } = {}) {
     const r = path.relative(dir, f).split(path.sep).join('/');
     if (!preloaded.has(r)) problems.push(`${rel(f)} has no <link rel="modulepreload" href="${base}${r}"> in ${name}.`);
   }
-  // vendor/ and /hub/vendor/ are served from node_modules (src/modules/hub.js); /hub/… lives in hub/
+  // /hub/… lives in hub/ (Vue in hub/vendor/)
   for (const r of preloaded) {
-    if (r.startsWith('vendor/') || r.startsWith('hub/vendor/')) continue;
     const file = base === '/' && r.startsWith('hub/') ? path.join(root, r) : path.join(dir, r);
     if (!fs.existsSync(file)) problems.push(`${name} preloads ${base}${r}, which doesn't exist.`);
   }
 }
 checkPreloads(trovePage, '/', frontend);
-const purse = path.join(root, 'apps', 'budget', 'public');
-checkPreloads(purse, '/budget/', walk(purse));
 const tasks = path.join(root, 'apps', 'tasks', 'public');
 checkPreloads(tasks, '/tasks/', walk(tasks));
 
+// 2b. the files the pages need that are built or vendored, not written by hand
+for (const [file, how] of [
+  ['hub/vendor/vue.js', 'Vue’s browser build (vue.esm-browser.prod.js, see hub/vendor/README.md)'],
+  ['apps/trove/public/tailwind.css', 'cargo run --release --bin build-css (in server/)'],
+  ['apps/tasks/public/tailwind.css', 'cargo run --release --bin build-css (in server/)'],
+]) if (!fs.existsSync(path.join(root, file))) problems.push(`${file} is missing: ${how}.`);
+
 // 3. one version everywhere
 const pkg = require(path.join(root, 'package.json'));
+const crate = /^version\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'server', 'Cargo.toml'), 'utf-8'))?.[1];
+if (crate !== pkg.version) problems.push(`server/Cargo.toml says ${crate}, package.json says ${pkg.version}.`);
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf-8'));
 if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) problems.push(`package-lock.json says ${lock.version}, package.json says ${pkg.version}. Run: npm install --package-lock-only --ignore-scripts`);
 const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf-8');

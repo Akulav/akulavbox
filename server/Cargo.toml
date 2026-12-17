@@ -1,0 +1,70 @@
+[package]
+name = "akulavbox"
+version = "11.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A self-hosted personal cloud: one account for Trove (encrypted files and media) and Tick, with an AI connector (MCP)."
+authors = ["Akulav"]
+license-file = "../LICENSE"
+publish = false
+
+[[bin]]
+name = "akulavbox"
+path = "src/main.rs"
+
+[dependencies]
+aes = "0.8"
+aes-gcm = "0.10"
+anyhow = "1"
+axum = { version = "0.8", features = ["multipart", "macros"] }
+base64 = "0.22"
+bcrypt = "0.17"
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+iana-time-zone = "0.1"
+ctr = "0.9"
+dotenvy = "0.15"
+flate2 = "1"
+fs2 = "0.4"
+futures-util = "0.3"
+hex = "0.4"
+hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+jsonwebtoken = "9"
+mime = "0.3"
+percent-encoding = "2"
+rand = "0.8"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+rusqlite = { version = "0.37", features = ["bundled", "functions"] }
+scrypt = { version = "0.11", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["catch-panic", "cors"] }
+tracing = "0.1"
+unicode-normalization = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

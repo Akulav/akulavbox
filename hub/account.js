@@ -1,10 +1,10 @@
-// <akb-account>: the AkulavBox account menu every app shares (the launcher, Admin, e-Management, Purse and Tick),
+// <akb-account>: the AkulavBox account menu every app shares (the launcher, Admin, Trove and Tick),
 // with the profile picture, the app's own links (children of the element), then All apps,
 // Profile & password, AI connectors, Admin console, Server settings and Sign out.
 //
 //   <script src="/hub/theme.js"></script>             (in <head>, before paint)
 //   <script src="/hub/account.js" defer></script>
-//   <akb-account accent="#1baf7a" username="ana" role="user"><a href="/budget/#/settings">Purse settings</a></akb-account>
+//   <akb-account accent="#8b5cf6" username="ana" role="user"><a href="/tasks/#/settings">Tick settings</a></akb-account>
 //
 // Attributes: accent (the app's colour), username / role (known already: no flash before the
 // account loads), expanded (name beside the picture, for a sidebar), up (menu opens upwards).
@@ -21,15 +21,9 @@
     plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
     // the apps (the switcher)
     box: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
-    documents: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/>',
-    budget: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
     tasks: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/>',
   };
-  // the menu speaks the page's language (e-Management is in Romanian)
-  var RO = /^ro\b/i.test(document.documentElement.lang || '');
-  var T = RO
-    ? { apps: 'Toate aplicațiile', profile: 'Profil și parolă', connect: 'Conectori AI', admin: 'Consola de administrare', server: 'Setările serverului', out: 'Ieșire', menu: 'Meniul contului', account: 'Cont AkulavBox', roles: { admin: 'administrator', user: 'utilizator' } }
-    : { apps: 'All apps', profile: 'Profile &amp; password', connect: 'AI connectors', admin: 'Admin console', server: 'Server settings', out: 'Sign out', menu: 'Account menu', account: 'AkulavBox account', roles: {} };
+  var T = { apps: 'All apps', profile: 'Profile &amp; password', connect: 'AI connectors', admin: 'Admin console', server: 'Server settings', out: 'Sign out', menu: 'Account menu', account: 'AkulavBox account', roles: {} };
   var roleName = function (r) { return T.roles[r] || r || ''; };
   var svg = function (name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>'; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };

@@ -2,6 +2,22 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 11.0.0 (2026-12-17)
+
+AkulavBox's server is rewritten in Rust, and e-Management and Purse are gone. An existing server upgrades in place: the same data folder, `.env` and keys, and nobody is signed out. See "Upgrading to 11.0" in the README.
+
+### Changed
+- **The server is one Rust program** (`server/`: axum, tokio, SQLite built in, no `unsafe` code of its own) instead of Node.js and Fastify. It starts in a fraction of the time, idles in a fraction of the memory and spends less CPU on each request, which matters on small machines. Everything carries over: accounts, passwords and sessions, Trove's encrypted files and share links, playlists and the library, Tick's tasks, AI connector tokens, settings, scheduled backups and the activity log. Backups from every earlier version restore (re-encrypted when the key differs).
+- **Running it needs no Node.js and no `npm install`**: build `server/` with Rust 1.85 or later (`npm run build`) and start `server/target/release/akulavbox`, or `npm start`. Node.js now only runs the checks and scripts.
+- **Thumbnails are always made on the server**, without the optional `sharp` module. The ones already made stay.
+- **Tailwind stylesheets are built ahead of time** (`npm run build-css`) and committed, instead of being compiled when the server starts. Vue ships in `hub/vendor/` instead of `node_modules`.
+- Server settings → Dashboard shows the server's memory and the CPU time it has used, instead of Node's heap breakdown.
+- Older backups' e-Management and Purse parts are skipped on restore, like Koma Shelf's.
+
+### Removed
+- **e-Management and Purse, with their data.** On the first start, `data/documents/` and `data/budget/` are deleted, and so are their entries in the activity log. Export what you want to keep on 10.x first (or keep a 10.x full backup, which still holds them). Backups made before 11.0 restore with those parts skipped. AI connectors lose their e-Management and Purse tools and access.
+- `node scripts/backup.js`: it is now `akulavbox backup export|import|check` (the same options and `AKB_PASSPHRASE`).
+
 ## 10.0.0 (2026-12-09)
 
 AkulavBox is now feature complete: from here on, small fixes and polish as they come up.

@@ -2,7 +2,7 @@
 
 All endpoints are JSON unless noted. AkulavBox's own API (`/api/…`: the account, the launcher, the Admin console, and Trove, the files app) authenticates with `Authorization: Bearer <token>`, or `?token=<token>` for media URLs; it never reads the sign-in cookie. Errors look like `{ "error": "message" }` with a 4xx or 5xx status. `401` means sign in again, and `403` means admins only. Responses may include `X-Refresh-Token`. Store it to keep the session alive.
 
-The other apps (`/docs`, `/budget`, `/tasks`) use the same sign-in through the HttpOnly cookie `akb_session` (the same JWT), set by `/api/login` and `/api/session`. Their routes are listed at the end, followed by the AI connector (`/mcp`), which takes connector tokens instead.
+Tick (`/tasks`) uses the same sign-in through the HttpOnly cookie `akb_session` (the same JWT), set by `/api/login` and `/api/session`. Its routes are listed at the end, followed by the AI connector (`/mcp`), which takes connector tokens instead.
 
 ## Public
 | Method | Path | |
@@ -97,7 +97,7 @@ The other apps (`/docs`, `/budget`, `/tasks`) use the same sign-in through the H
 | DELETE | `/api/admin/users/:id` | Deletes the account and all of its data |
 | PATCH | `/api/admin/users/:id/password` · `/quota` · `/role` · `/username` | `{ newPassword }` · `{ quota }` · `{ role }` · `{ username }` (they stay signed in) |
 | POST | `/api/admin/users/:id/signout` | Revokes every session |
-| GET | `/api/admin/system` | Disk `{ total, free, used }`, storage breakdown, totals, overcommit, version, schema, Node, uptime, `memory` `{ rss, heap, heap_total, buffers, external }`, `work` `{ jobs: { <status>: n }, processes: [{ name, pid, rss }], encode_threads }` (`rss` only where the system tells it, Linux) (`?fresh=1` re-measures and looks at the download tools again) |
+| GET | `/api/admin/system` | Disk `{ total, free, used }`, storage breakdown, totals, overcommit, version, schema, `runtime`, `platform`, uptime, `memory` `{ rss }` and `cpu_ms` (the server process's memory and CPU time so far), `work` `{ jobs: { <status>: n }, processes: [{ name, pid, rss }], encode_threads }` (`rss` only where the system tells it, Linux) (`?fresh=1` re-measures and looks at the download tools again) |
 | GET | `/api/admin/storage-check` | Files on disk vs. the database: `orphans` (no row), `missing` (row, no data), `usage` (drifted counters), with byte totals |
 | POST | `/api/admin/storage-check/clean` | `{ orphans?, missing?, usage? }` (all on by default) → `{ deleted, freed_bytes, recovered, repaired, removed_rows, usage_fixed }` |
 | GET | `/api/admin/activity?kind=&user=&q=&before=&limit=` | `{ items: [{ id, at, user_id, username, action, target, detail, ip, via }], next, keep_days }`, newest first. `kind`: `signin`, `failed`, `account`, `share`, `backup`, `server`, `change` (every change in the apps and AI tool calls), `ai` (what AI connectors did; `via` names the connector). `before=<next>` loads older rows |
@@ -110,41 +110,6 @@ The other apps (`/docs`, `/budget`, `/tasks`) use the same sign-in through the H
 | POST | `/api/admin/backup/import` | `{ id \| server_path, passphrase }`. Checks the passphrase at once, then unpacks and verifies in the background |
 | DELETE | `/api/admin/backup/import` | Drop a staged restore |
 | POST | `/api/admin/restart` | Stops the server cleanly so a service manager restarts it (applies a staged restore) |
-
-## e-Management (`/docs`)
-
-Cookie sign-in. Changes (anything but GET) must come from the same origin. `:store` is `personal` or `work`; a record of one space is not found in the other.
-
-| Method | Path | |
-| --- | --- | --- |
-| GET | `/docs/` | The page (signed out: redirect to `/login?next=/docs/`) |
-| GET | `/docs/api/me` | `{ id, username, role, quota_bytes, used_bytes, app_bytes, limit_bytes, stores: [{ key, label }] }`: the account's storage (every app), e-Management's part, and its own limit if the admin set one |
-| GET / POST | `/docs/api/s/:store/categories` | Categories with their tags / `{ name, color, sort }` |
-| PUT / DELETE | `/docs/api/s/:store/categories/:id` | |
-| POST · PUT / DELETE | `/docs/api/s/:store/tags` · `/tags/:id` | `{ category_id, name }` · `{ name }` |
-| GET | `/docs/api/s/:store/documents` | Every document with `tagIds` and `files` |
-| POST · PUT | `/docs/api/s/:store/documents` · `/documents/:id` | multipart: `data` (JSON `{ title, doc_date, number, description, tagIds, removeFileIds }`) and up to 10 `files` of 50 MB. 413 when the account's storage is full |
-| DELETE | `/docs/api/s/:store/documents/:id` | Deletes the document and its files |
-| GET | `/docs/api/s/:store/files/:id` | A file (PDF/PNG/JPEG inline, the rest as a download; `?download=1`) |
-| GET · POST | `/docs/api/s/:store/export` · `/import` | A `.anscbackup` of the space · the archive as the request body (`application/octet-stream`), replacing the space |
-| GET · POST | `/docs/api/audit` · `/docs/api/audit/prune` | The account's activity log (90 days) · `{ until: 'YYYY-MM-DD' }` |
-
-## Purse (`/budget`)
-
-Cookie sign-in. Changes need the header `X-Requested-With: florin`.
-
-| Method | Path | |
-| --- | --- | --- |
-| GET | `/budget/api/config` · `/budget/api/currencies` | App version and default currency · exchange rates |
-| GET / PATCH | `/budget/api/auth/me` | The account: `{ user: { id, name, username, role, baseCurrency, monthlyBudget } }` / `{ name?, baseCurrency?, monthlyBudget? }`. `monthlyBudget` 0 or empty: the total budget is the sum of the category budgets |
-| GET / POST | `/budget/api/categories` | / `{ name, icon, color, kind, budget }` |
-| PATCH / DELETE | `/budget/api/categories/:id` | |
-| GET / POST | `/budget/api/transactions` | Filters `?from=&to=&kind=&category=&q=` / `{ kind, amount, currency, date, categoryId, payee, note }` |
-| PATCH / DELETE | `/budget/api/transactions/:id` | |
-| GET | `/budget/api/transactions/export.csv` · `/payees` | CSV of the (filtered) transactions · known payees |
-| GET | `/budget/api/stats/overview` · `/trend` · `/analytics` | Dashboard and chart data. The overview's `totals.budget` is the overall monthly budget when set, else `totals.categoryBudgets` |
-| GET · PATCH | `/budget/api/admin/stats` · `/budget/api/admin/settings` | Admins: totals · `{ defaultCurrency }` |
-| PUT · POST | `/budget/api/admin/rates/:code` · `/rates/refresh` | Admins: `{ rate }` · fetch the latest rates |
 
 ## Tick (`/tasks`)
 
@@ -166,7 +131,7 @@ Cookie sign-in. Changes need the header `X-Requested-With: tasks`. Every path is
 
 ## AI connector
 
-Lets an AI app read, and when allowed change, every app of an account. Calls carry `Authorization: Bearer akb_…`: a token made at `/connect`, or one an AI app got through OAuth. A token's scopes say per app (`box`, `documents`, `budget`, `tasks`) `read` or `write`; it sees only the tools of the apps it may use (and that are on for the account), and the tools that change something only with `write`. 240 calls a minute per token. These endpoints answer any origin (CORS), since they take bearer tokens only.
+Lets an AI app read, and when allowed change, every app of an account. Calls carry `Authorization: Bearer akb_…`: a token made at `/connect`, or one an AI app got through OAuth. A token's scopes say per app (`box`, `tasks`) `read` or `write`; it sees only the tools of the apps it may use, and the tools that change something only with `write`. 240 calls a minute per token. These endpoints answer any origin (CORS), since they take bearer tokens only.
 
 | Method | Path | |
 | --- | --- | --- |
@@ -174,7 +139,7 @@ Lets an AI app read, and when allowed change, every app of an account. Calls car
 | GET | `/api/connector/tools` | The same tools for plain HTTP: `{ account, connector, tools: [{ name, title, description, inputSchema, annotations }] }` |
 | POST | `/api/connector/tools/:name` | The tool's arguments as the body → `{ result }`, or 400 `{ error }` |
 
-The tools (`akulavbox_account` and `akulavbox_changes`, the account's change log for the apps the token may read, always; the others by app): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash`; `docs_categories`, `docs_list`, `docs_get`, `docs_read_file`, `docs_create`, `docs_update`, `docs_delete`; `purse_categories`, `purse_transactions`, `purse_month`, `purse_trend`, `purse_add_transaction`, `purse_update_transaction`, `purse_delete_transaction`; `tick_lists`, `tick_list_tasks`, `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task`, `tick_create_list`. Each calls the app's own route in the process, as the account.
+The tools (`akulavbox_account` and `akulavbox_changes`, the account's change log for the apps the token may read, always; the others by app): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash`; `tick_lists`, `tick_list_tasks`, `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task`, `tick_create_list`. Each calls the app's own route in the process, as the account.
 
 The account's connectors (signed in, `Authorization` with the session token as for the rest of `/api`):
 

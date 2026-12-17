@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // End-to-end smoke test. Boots a throwaway server (temporary storage, random
 // port, test keys), exercises the API like the app does, then cleans up.
-// Your real data/ folder is never touched.
+// Your real data/ folder is never touched. The server is the Rust build in server/
+// (scripts/test/server.js); the checks only speak HTTP and read its files.
 //
 //   npm run check
 //   node scripts/check.js --db path/to/copy.db   also run read-only checks against a copy of a real database
 
-const { spawn } = require('child_process');
+const { startServer } = require('./test/server');
+const jwt = require('./test/jwt');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -67,7 +69,7 @@ async function upload(bytes, name, folderId, chunk = 64 * 1024) {
 
 async function main() {
   console.log(`AkulavBox check — temporary instance on ${base}`);
-  const server = spawn(process.execPath, ['src/server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const server = startServer(env);
   let log = '';
   server.stdout.on('data', d => { log += d; });
   server.stderr.on('data', d => { log += d; });
@@ -91,7 +93,7 @@ async function main() {
       const db = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'akulavbox.db'));
       ok(db.prepare('PRAGMA user_version').get().user_version >= 6, 'migrated to the latest schema');
       const admin = db.prepare("SELECT id, username, role, token_version FROM users WHERE role = 'admin' LIMIT 1").get();
-      token = require('jsonwebtoken').sign({ id: admin.id, username: admin.username, role: admin.role, tv: admin.token_version || 0 }, env.JWT_SECRET);
+      token = jwt.sign({ id: admin.id, username: admin.username, role: admin.role, tv: admin.token_version || 0 }, env.JWT_SECRET);
       for (const p of ['/api/directory', '/api/library/photos', '/api/library/videos', '/api/library/books', '/api/music/songs', '/api/music/playlists', '/api/collections', '/api/trash', '/api/admin/users', '/api/admin/system', '/api/user/activity']) {
         const r = await api(p);
         ok(r.status === 200, `GET ${p}`, `${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
@@ -415,7 +417,7 @@ async function main() {
       const oddView = await api(`/api/files/${oddUp.data.fileId}/view`, { raw: true });
       ok(/sandbox/.test(oddView.headers.get('content-security-policy') || ''), 'every opened file is sandboxed, whatever type the browser claimed');
       ok(!(await api('/api/health', { headers: { Origin: 'https://evil.example' }, auth: false })).headers.get('access-control-allow-origin'), 'other sites get no CORS access');
-      const forged = require('jsonwebtoken').sign({ id: 'admin-uuid-0000', username: 'admin', role: 'admin', tv: 0 }, '', { algorithm: 'none' });
+      const forged = jwt.sign({ id: 'admin-uuid-0000', username: 'admin', role: 'admin', tv: 0 }, '', { algorithm: 'none' });
       ok((await api('/api/user/profile', { headers: { Authorization: `Bearer ${forged}` }, auth: false })).status === 401, 'unsigned tokens are refused');
       ok((await api('/api/downloads', { method: 'POST', body: { url: 'http://[::ffff:127.0.0.1]/x', kind: 'video' } })).status === 400, 'IPv4-mapped loopback links are refused');
       ok((await api('/api/downloads', { method: 'POST', body: { url: 'http://100.64.0.1/x', kind: 'video' } })).status === 400, 'shared-address-space links are refused');
@@ -478,6 +480,15 @@ async function main() {
       const pw = await api('/api/user/password', { method: 'PATCH', body: { currentPassword: 'secret123', newPassword: 'secret456' } });
       ok(pw.status === 200 && pw.data.token, 'change password returns a fresh token');
       ok((await api('/api/user/profile')).status === 401, 'old sessions are signed out after a password change');
+      // an upload still sending when its session ends hears why, instead of a cut connection
+      {
+        const fd = new FormData();
+        for (const [k, v] of Object.entries({ upload_id: crypto.randomUUID(), chunk_index: '0', total_chunks: '1', offset: '0', total_size: String(2 * 1024 * 1024) })) fd.append(k, v);
+        fd.append('file', new Blob([crypto.randomBytes(2 * 1024 * 1024)]), 'late.bin');
+        let status = 0;
+        try { status = (await fetch(`${base}/api/files/upload`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd })).status; } catch (e) { status = e.cause?.code || 'dropped'; }
+        ok(status === 401, 'an upload whose session ended gets a 401, not a dropped connection', String(status));
+      }
       token = pw.data.token;
       ok((await api('/api/user/profile')).status === 200, 'the new token works');
       // behind a reverse proxy on this machine, a sign-in shows the visitor's address, not 127.0.0.1
@@ -606,7 +617,7 @@ async function main() {
       const env2 = { ...env, STORAGE_DIR: tmp2, PORT: String(port + 1), MASTER_KEY: crypto.randomBytes(16).toString('hex') };
       const base1 = base;
       const boot2 = async (extra = {}, p = port + 1) => {
-        const s = spawn(process.execPath, ['src/server.js'], { cwd: root, env: { ...env2, PORT: String(p), ...extra }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const s = startServer({ ...env2, PORT: String(p), ...extra });
         s.stdout.on('data', d => { log += d; }); s.stderr.on('data', d => { log += d; });
         base = `http://127.0.0.1:${p}`;
         for (let i = 0; i < 60; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch (e) { /* not yet */ } await new Promise(r => setTimeout(r, 250)); }
@@ -665,10 +676,6 @@ async function main() {
         ok((await api('/api/music/playlists')).data.some(p => p.title === 'Road trip'), 'playlists and library details came along');
         const login2 = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
         const jar2 = (login2.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).find(c => c.startsWith('akb_session='));
-        const docs2 = await (await fetch(`${base}/docs/api/s/personal/documents`, { headers: { Cookie: jar2 } })).json().catch(() => null);
-        ok(Array.isArray(docs2) && docs2.some(d => d.id === appsState.docId && d.files.length === 1), 'e-Management documents came along', JSON.stringify(docs2)?.slice(0, 200));
-        const tx2 = await (await fetch(`${base}/budget/api/transactions`, { headers: { Cookie: jar2 } })).json().catch(() => null);
-        ok(JSON.stringify(tx2 || {}).includes('Check'), 'Purse transactions came along');
         const tasks2 = await (await fetch(`${base}/tasks/api/tasks`, { headers: { Cookie: jar2 } })).json().catch(() => null);
         ok(tasks2?.tasks?.some(t => t.title === appsState.taskTitle), 'Tasks came along');
         ok(fs.readdirSync(path.join(tmp2, 'backups')).some(n => n.startsWith('pre-import-')), 'the replaced data is kept in backups/');
@@ -690,6 +697,57 @@ async function main() {
         try { fs.rmSync(tmp2, { recursive: true, force: true }); } catch (e) { /* Windows may still hold files */ }
       }
 
+      // an instance and a backup made by 10.x, the last Node version (scripts/test/fixtures)
+      console.log('\nUpgrading from 10.x (the Node server)');
+      const fixtures = path.join(__dirname, 'test', 'fixtures');
+      const tmp4 = fs.mkdtempSync(path.join(os.tmpdir(), 'akulavbox-check4-'));
+      const tmp5 = fs.mkdtempSync(path.join(os.tmpdir(), 'akulavbox-check5-'));
+      const nodeKey = '0123456789abcdef0123456789abcdef';
+      const boot = async (extra) => {
+        const s = startServer({ ...env, ...extra });
+        s.stdout.on('data', d => { log += d; }); s.stderr.on('data', d => { log += d; });
+        const b = `http://127.0.0.1:${extra.PORT}`;
+        for (let i = 0; i < 60; i++) { try { if ((await fetch(`${b}/api/health`)).ok) break; } catch (e) { /* not yet */ } await new Promise(r => setTimeout(r, 250)); }
+        return { s, b };
+      };
+      const signIn = async (b, username) => {
+        const r = await fetch(`${b}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password: 'admin' }) });
+        return { token: (await r.json()).token, jar: (r.headers.getSetCookie?.() || []).map(c => c.split(';')[0]).find(c => c.startsWith('akb_session=')) };
+      };
+      const text = async (b, p, token) => { const r = await fetch(b + p, { headers: token ? { Authorization: `Bearer ${token}` } : {} }); return r.ok ? r.text() : `${r.status}`; };
+      let s4 = null, s5 = null;
+      try {
+        fs.cpSync(path.join(fixtures, 'node-10'), tmp4, { recursive: true });
+        ({ s: s4 } = await boot({ STORAGE_DIR: tmp4, PORT: String(port + 4), MASTER_KEY: nodeKey }));
+        const b4 = `http://127.0.0.1:${port + 4}`;
+        const a4 = await signIn(b4, 'admin');
+        ok(a4.token && (await text(b4, '/api/files/50f00691-b70a-4b93-a454-cad59738e247/view', a4.token)) === 'secret notes from node', 'a 10.x data folder opens: the same sign-in, and its files decrypt');
+        ok((await text(b4, '/shared/abcdef0123456789abcdef01')) === 'a shared file', 'its share links still work');
+        const songs = JSON.parse(await text(b4, '/api/music/playlists/pl-1/songs', a4.token));
+        ok(songs[0]?.title === 'Tune' && songs[0].participants[0] === 'Artist', 'its playlists and library details are there');
+        ok(JSON.parse(await text(b4, '/api/downloads/cookies', a4.token)).sites?.[0] === 'youtube.com', 'its saved download cookies still decrypt');
+        const t4 = await (await fetch(`${b4}/tasks/api/tasks`, { headers: { Cookie: a4.jar } })).json();
+        ok(t4.tasks?.some(t => t.title === 'Pay rent'), 'its Tick tasks are there');
+        const bob = await signIn(b4, 'bob');
+        ok((await text(b4, '/api/files/9d2a00e2-dd16-4b5c-b11f-33b4e1bacc9e/view', bob.token)) === 'bob was here' && (await text(b4, '/api/files/9d2a00e2-dd16-4b5c-b11f-33b4e1bacc9e/view', a4.token)) === '404', 'every account keeps its own files');
+        ok(!fs.existsSync(path.join(tmp4, 'documents')) && !fs.existsSync(path.join(tmp4, 'budget')), 'e-Management’s and Purse’s data are deleted');
+        ok(fs.readdirSync(path.join(tmp4, 'backups')).some(n => /schema16/.test(n)), 'the old database is kept in backups/ before it is migrated');
+
+        // a 10.x backup restores into a new server with another key, staged by the command-line tool
+        const cli = require('child_process').spawnSync(require('./test/server').serverBinary(), ['backup', 'import', path.join(fixtures, 'node-10.akbx')], { env: { ...env, STORAGE_DIR: tmp5, AKB_PASSPHRASE: 'correct horse battery' }, encoding: 'utf-8' });
+        ok(cli.status === 0 && /Ready: 2 accounts and 5 files/.test(cli.stdout), 'akulavbox backup import stages a 10.x backup', (cli.stdout + cli.stderr).trim().slice(-300));
+        ({ s: s5 } = await boot({ STORAGE_DIR: tmp5, PORT: String(port + 5) }));
+        const b5 = `http://127.0.0.1:${port + 5}`;
+        const a5 = await signIn(b5, 'admin');
+        ok((await text(b5, '/api/files/50f00691-b70a-4b93-a454-cad59738e247/view', a5.token)) === 'secret notes from node' && (await text(b5, '/shared/abcdef0123456789abcdef01')) === 'a shared file', 'a 10.x backup restores, its files re-encrypted for this server’s key');
+        const t5 = await (await fetch(`${b5}/tasks/api/tasks`, { headers: { Cookie: a5.jar } })).json();
+        ok(t5.tasks?.length === 2 && !fs.existsSync(path.join(tmp5, 'budget')), 'with its tasks, and without the removed apps');
+      } finally {
+        for (const s of [s4, s5]) if (s) s.kill();
+        await new Promise(r => setTimeout(r, 300));
+        for (const d of [tmp4, tmp5]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* Windows may still hold files */ } }
+      }
+
       // a data folder from before 4.0: users/, thumbs/ and private/ at the top move into box/
       console.log('\nUpgrading a data folder from before 4.0');
       const tmp3 = fs.mkdtempSync(path.join(os.tmpdir(), 'akulavbox-check3-'));
@@ -698,7 +756,7 @@ async function main() {
         fs.writeFileSync(path.join(tmp3, 'users', 'someone', 'f.enc'), 'x');
         fs.mkdirSync(path.join(tmp3, 'thumbs'));
         fs.mkdirSync(path.join(tmp3, 'private', 'cookies'), { recursive: true });
-        const s3 = spawn(process.execPath, ['src/server.js'], { cwd: root, env: { ...env, STORAGE_DIR: tmp3, PORT: String(port + 3) }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const s3 = startServer({ ...env, STORAGE_DIR: tmp3, PORT: String(port + 3) });
         let out3 = '';
         s3.stdout.on('data', d => { out3 += d; });
         let up3 = false;

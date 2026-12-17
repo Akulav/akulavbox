@@ -2,23 +2,26 @@
 // Resource benchmark. Boots a throwaway server (like `npm run check`: temporary storage, random
 // port, test keys; data/ is never touched), loads every app's page and assets the way a browser
 // with an empty cache does, plus the API calls each page makes, and reports what the server
-// process spent: start time, CPU, memory, and file I/O (every fs call counted by a preload).
-// It runs twice on the same data folder: "cold" (a new data folder: migrations, first compiles)
-// and "warm" (a restart, which is what a running server mostly sees).
+// process spent: start time, CPU time and memory (from Admin → System, which reads them from the OS).
+// It runs twice on the same data folder: "cold" (a new data folder: migrations) and "warm" (a restart,
+// which is what a running server mostly sees).
 //
-//   node scripts/bench.js                     one cold and one warm run, printed
-//   node scripts/bench.js --rounds 40         more page loads per run (default 25)
-//   node scripts/bench.js --json out.json     also write the numbers
-//   node scripts/bench.js --root ../other     measure another checkout (to compare versions)
+//   node scripts/bench.js                         one cold and one warm run, printed
+//   node scripts/bench.js --rounds 40             more page loads per run (default 25)
+//   node scripts/bench.js --json out.json         also write the numbers
+//   node scripts/bench.js --server <binary>       measure another build (to compare versions)
+//
+// Build the server first: `cargo build --release` in server/.
 
-const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
 const arg = (name, def) => { const i = process.argv.indexOf(name); return i === -1 ? def : process.argv[i + 1]; };
-const root = path.resolve(arg('--root', path.join(__dirname, '..')));
+if (arg('--server', null)) process.env.AKB_SERVER = path.resolve(arg('--server'));
+const { startServer } = require('./test/server');
+
 const ROUNDS = Number(arg('--rounds', 25));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'akulavbox-bench-'));
 const port = 5100 + Math.floor(Math.random() * 800);
@@ -31,11 +34,10 @@ const env = {
   YTDLP_PATH: path.join(__dirname, 'test', 'fake-yt-dlp.js'), FFMPEG_PATH: path.join(__dirname, 'test', 'fake-ffmpeg.js'),
 };
 
-const PAGES = ['/', '/box/', '/docs/', '/budget/', '/tasks/', '/admin', '/connect'];
+const PAGES = ['/', '/box/', '/tasks/', '/admin', '/connect'];
 const APIS = [
   ['/api/apps', 'bearer'], ['/api/user/profile', 'bearer'], ['/api/directory', 'bearer'], ['/api/library/photos', 'bearer'],
-  ['/api/session/me', 'cookie'], ['/tasks/api/bootstrap', 'cookie'], ['/budget/api/categories', 'cookie'],
-  ['/budget/api/stats/overview', 'cookie'], ['/docs/api/s/personal/documents', 'cookie'],
+  ['/api/session/me', 'cookie'], ['/tasks/api/bootstrap', 'cookie'],
 ];
 
 const assetsOf = (html) => {
@@ -44,20 +46,17 @@ const assetsOf = (html) => {
   for (const m of html.matchAll(/"(\/[^"]+~[\w-]+\/[^"]+\.js)"/g)) out.add(m[1]);
   return [...out];
 };
-const diff = (a, b) => Object.fromEntries(Object.keys(a).map((k) => [k, a[k] - (b[k] || 0)]));
 const mb = (n) => +(n / 1048576).toFixed(1);
-const cpu = (s) => (s.cpu.user + s.cpu.system) / 1000;
 
 /** One server's life: start, sign in, the workload, a few idle seconds, a clean exit */
 async function run() {
   const t0 = process.hrtime.bigint();
-  const server = spawn(process.execPath, ['-r', path.join(__dirname, 'test', 'bench-probe.js'), 'src/server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const server = startServer(env);
   let log = '';
   server.stdout.on('data', (d) => { log += d; });
   server.stderr.on('data', (d) => { log += d; });
   const kill = () => { try { server.kill(); } catch (e) { /* gone */ } };
   process.on('exit', kill);
-  const ask = () => new Promise((resolve) => { server.once('message', resolve); server.send('stats'); });
 
   let up = false;
   for (let i = 0; i < 400 && !up; i++) {
@@ -65,13 +64,17 @@ async function run() {
   }
   if (!up) { console.error(log); throw new Error('The server did not start.'); }
   const bootMs = Number(process.hrtime.bigint() - t0) / 1e6;
-  const boot = await ask();
 
   const login = await fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'admin', password: 'admin' }) });
   const { token } = await login.json();
   const cookie = (login.headers.getSetCookie() || []).map((c) => c.split(';')[0]).find((c) => c.startsWith('akb_session='));
+  // what the process has spent, as the OS counts it
+  const stats = async () => {
+    const s = await (await fetch(`${base}/api/admin/system`, { headers: { Authorization: `Bearer ${token}` } })).json();
+    return { rss: s.memory_rss, cpuMs: s.cpu_ms };
+  };
+  const boot = await stats();
   const H = { 'Accept-Encoding': 'gzip, br' };
-  const before = await ask();
 
   let requests = 0, bytes = 0;
   const get = async (p, headers) => { const r = await fetch(base + p, { headers: { ...H, ...headers } }); const b = await r.arrayBuffer(); requests++; bytes += b.byteLength; return { r, b }; };
@@ -85,18 +88,18 @@ async function run() {
     for (const [p, how] of APIS) await get(p, how === 'bearer' ? { Authorization: `Bearer ${token}` } : { Cookie: cookie });
   }
   const workMs = Number(process.hrtime.bigint() - tw) / 1e6;
-  // idle for a moment: timers, background jobs
+  const afterWork = await stats();
+  // idle for a moment: timers, background jobs, memory given back
   await new Promise((r) => setTimeout(r, 3000));
-  const end = await ask();
-  // a clean exit, so a --cpu-prof run writes its profile
-  await new Promise((r) => { server.once('exit', r); server.send('exit'); setTimeout(r, 3000); });
+  const end = await stats();
   kill();
+  await new Promise((r) => { server.once('exit', r); setTimeout(r, 3000); });
   process.off('exit', kill);
 
   return {
-    boot: { ms: Math.round(bootMs), cpuMs: Math.round(cpu(boot)), rssMB: mb(boot.mem.rss), heapMB: mb(boot.mem.heapUsed), io: boot.io },
-    workload: { rounds: ROUNDS, requests, MB: mb(bytes), ms: Math.round(workMs), cpuMs: Math.round(cpu(end) - cpu(before)), io: diff(end.io, before.io) },
-    end: { rssMB: mb(end.mem.rss), peakRssMB: mb(end.peakRss), heapMB: mb(end.mem.heapUsed), cpuMs: Math.round(cpu(end)), io: end.io },
+    boot: { ms: Math.round(bootMs), cpuMs: boot.cpuMs, rssMB: mb(boot.rss) },
+    workload: { rounds: ROUNDS, requests, MB: mb(bytes), ms: Math.round(workMs), cpuMs: afterWork.cpuMs - boot.cpuMs, rssMB: mb(afterWork.rss) },
+    idle: { rssMB: mb(end.rss), cpuMs: end.cpuMs },
   };
 }
 

@@ -50,7 +50,7 @@ function renderDashboard() {
   const stats = [
     ['sparkles', 'Version', `v${s.version}`], ['clock', 'Uptime', uptime(s.uptime_s)], ['box', 'Files', s.totals.files.toLocaleString()],
     ['users', 'Accounts', String(s.totals.users)], ['trash', 'In trash', formatBytes(s.totals.trash_bytes)], ['activity', 'Memory', formatBytes(s.memory_rss)],
-    ['terminal', 'Node.js', s.node], ['image', 'Thumbnails', s.thumbnails], ['database', 'Database schema', `#${s.schema}`], ['server', 'System', s.platform],
+    ['terminal', 'Server', s.runtime], ['image', 'Thumbnails', s.thumbnails], ['database', 'Database schema', `#${s.schema}`], ['server', 'System', s.platform],
   ];
   const dl = s.downloader;
   $('dashboard').innerHTML = `
@@ -84,15 +84,13 @@ function memoryHtml(s) {
   const m = s.memory;
   if (!m) return '';
   const w = s.work || { jobs: {}, processes: [] };
-  const other = Math.max(0, m.rss - m.heap_total - m.buffers);
-  const parts = [['JavaScript', m.heap_total, '#5b9dff'], ['Buffers (files being worked on)', m.buffers, '#E8A33D'], ['Libraries and allocator', other, '#868d9c']];
   const toolsRss = w.processes.reduce((n, p) => n + (p.rss || 0), 0);
   const jobs = Object.entries(w.jobs).filter(([, n]) => n > 0);
+  // CPU time since the server started, as the system counts it
+  const cpu = s.cpu_ms == null ? '' : ` · ${s.cpu_ms >= 60000 ? `${Math.round(s.cpu_ms / 60000)} min` : `${(s.cpu_ms / 1000).toFixed(1)} s`} of CPU since it started`;
   return `<section class="panel sect">
     <div class="sect-head"><h2>${ic('activity', 18)} Memory and background work</h2></div>
-    <p><span class="big-num num">${formatBytes(m.rss)}</span> <span class="muted">used by AkulavBox${toolsRss ? `, plus ${formatBytes(toolsRss)} by its tools` : ''}</span></p>
-    <div class="stack" role="img" aria-label="Memory: ${formatBytes(m.rss)}">${parts.map(([, b, c]) => `<span style="width:${m.rss ? (b / m.rss) * 100 : 0}%;background:${c}"></span>`).join('')}</div>
-    <ul class="parts">${parts.map(([label, b, c]) => `<li><span class="dot" style="background:${c}"></span><span>${esc(label)}</span><span class="num muted">${formatBytes(b)}</span></li>`).join('')}</ul>
+    <p><span class="big-num num">${formatBytes(m.rss)}</span> <span class="muted">used by AkulavBox${toolsRss ? `, plus ${formatBytes(toolsRss)} by its tools` : ''}${cpu}</span></p>
     <hr class="divider">
     ${jobs.length || w.processes.length ? `<ul class="list">
       ${jobs.length ? `<li>${icon('download')}<span class="grow">Downloads: ${esc(jobs.map(([k, n]) => `${n} ${JOB_LABEL[k] || k}`).join(', '))}</span></li>` : ''}
@@ -204,7 +202,7 @@ function backupsSkeleton() {
     <p class="alert" id="bk-restored" hidden style="margin-bottom:16px"></p>
     <section class="panel sect">
       <div class="sect-head"><h2>${ic('download', 18)} Download a backup</h2><span class="muted" id="bk-estimate" style="font-size:13px"></span></div>
-      <p class="lead">Everything in one encrypted file: accounts, passwords and what every app keeps (files, albums, playlists, documents, budgets, tasks).</p>
+      <p class="lead">Everything in one encrypted file: accounts, passwords and what every app keeps (files, albums, playlists, tasks).</p>
       <form class="inline" id="bk-export">
         <input class="input" type="password" name="passphrase" placeholder="Passphrase (8+ characters)" autocomplete="new-password" minlength="8" required aria-label="Backup passphrase">
         <button class="btn">${icon('download')}Download backup</button>

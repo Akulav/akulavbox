@@ -1,4 +1,4 @@
-/* The base of the Vue apps (Purse, Tasks): AkulavBox's neutrals and fonts, and the few shared
+/* The base of the Vue apps (Tick): AkulavBox's neutrals and fonts, and the few shared
    classes. Each app sets its own accent (--brand, --brand-strong, --brand-soft, --ring) in its own
    style.css, and maps these variables to Tailwind token names in its index.html (bg-surface,
    text-ink-3, border-line, bg-brand, …). Outside Tailwind's layers, so these win over a utility

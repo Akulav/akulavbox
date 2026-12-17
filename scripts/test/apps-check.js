@@ -1,5 +1,5 @@
 // The apps around AkulavBox in `npm run check`: one sign-in (the shared cookie), the launcher,
-// the Admin console, and e-Management and Purse each storing in their own folder.
+// the Admin console, Tick in its own folder, and the one storage space every account has.
 // Called from scripts/check.js with its helpers; it runs against the same throwaway server.
 
 const fs = require('fs');
@@ -40,12 +40,12 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const troveApp = /src="(\/box\/~[\w-]+\/app\.js)"/.exec(trovePage)?.[1];
   const troveJs = troveApp && await get(troveApp, { headers: { 'Accept-Encoding': 'gzip' } });
   ok(troveJs?.status === 200 && /immutable/.test(troveJs.headers.get('cache-control') || '') && /"vue": "\/hub\/vendor\/~[\w-]+\/vue\.js"/.test(trovePage), 'Trove’s page: its modules and Vue versioned and cached for good', troveApp);
-  const docsHtml = await (await get('/docs/', { cookie: jar })).text();
-  const docsApp = /src="(\/docs\/~[\w-]+\/app\.js)"/.exec(docsHtml)?.[1];
-  const docsJs = docsApp && await (await get(docsApp)).text();
-  ok(docsJs && /from '\/docs\/~[\w-]+\/js\/state\.js'/.test(docsJs) && /from '\/hub\/vendor\/~[\w-]+\/vue\.js'/.test(docsJs), 'imports inside a script carry the revision too (e-Management)', docsApp);
-  ok((await get(docsApp.replace(/~[\w-]+/, '~old'))).headers.get('cache-control') === 'no-cache', 'an old revision still gets the current file, uncached');
-  ok((await get('/box/~x/../../.env')).status === 404 && (await get('/docs/~x/js/../../index.js')).status === 404, 'versioned paths stay inside their folders');
+  const tasksHtml = await (await get('/tasks/', { cookie: jar })).text();
+  const tasksApp = /src="(\/tasks\/~[\w-]+\/app\.js)"/.exec(tasksHtml)?.[1];
+  const tasksJs = tasksApp && await (await get(tasksApp)).text();
+  ok(tasksJs && /from '\/tasks\/~[\w-]+\/js\/store\.js'|from '\.\/js\/store\.js'/.test(tasksJs) && /from '\/hub\/[^']*vue\/ui\.js'/.test(tasksJs), 'Tick’s scripts are served with their imports intact', tasksApp);
+  ok((await get(tasksApp.replace(/~[\w-]+/, '~old'))).headers.get('cache-control') === 'no-cache', 'an old revision still gets the current file, uncached');
+  ok((await get('/box/~x/../../.env')).status === 404 && (await get('/hub/~x/%2e%2e/%2e%2e/.env')).status === 404, 'versioned paths stay inside their folders');
   // Trove's tables live in their own database (5.1)
   const { DatabaseSync: DS } = require('node:sqlite');
   const mainDb = new DS(path.join(tmp, 'akulavbox.db'), { readOnly: true });
@@ -53,13 +53,13 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   mainDb.close();
   ok(inMain === 0 && fs.existsSync(path.join(tmp, 'box', 'trove.db')), 'Trove keeps its tables in box/trove.db, not in akulavbox.db');
   const cat = await json(await get('/api/apps/catalog'));
-  ok(cat?.name === 'AkulavBox' && cat.apps.map((a) => a.name).join() === 'Trove,e-Management,Purse,Tick', 'the sign-in page reads the app names from the server', JSON.stringify(cat?.apps?.map((a) => a.name)));
+  ok(cat?.name === 'AkulavBox' && cat.apps.map((a) => a.name).join() === 'Trove,Tick', 'the sign-in page reads the app names from the server', JSON.stringify(cat?.apps?.map((a) => a.name)));
   const vz = await get('/hub/vendor/vue.js', { headers: { 'Accept-Encoding': 'gzip' } });
   ok(vz.status === 200 && vz.headers.get('etag') && (await get('/hub/vendor/vue.js', { headers: { 'If-None-Match': vz.headers.get('etag') } })).status === 304, 'Vue is served with an ETag (a reload costs a 304)');
   ok((await get('/box')).headers.get('location') === '/box/', '/box goes to /box/');
   ok((await get('/somewhere-else')).status === 404, 'unknown pages get a 404 page');
-  const docsAnon = await get('/docs/');
-  ok(docsAnon.status === 302 && docsAnon.headers.get('location') === '/login?next=%2Fdocs%2F', 'signed-out visitors are sent to the shared sign-in page', `${docsAnon.status} ${docsAnon.headers.get('location')}`);
+  const tasksAnon = await get('/tasks/');
+  ok(tasksAnon.status === 302 && tasksAnon.headers.get('location') === '/login?next=%2Ftasks%2F', 'signed-out visitors are sent to the shared sign-in page', `${tasksAnon.status} ${tasksAnon.headers.get('location')}`);
   ok((await get('/api/directory', { cookie: jar })).status === 401, 'AkulavBox’s API doesn’t accept the cookie (no CSRF there)');
 
   // header token ↔ cookie
@@ -86,88 +86,24 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   ok((await json(await get('/api/session/me', { cookie: jar })))?.avatar === null, 'removing the picture removes it everywhere');
   for (const page of ['/hub/account.js', '/hub/account.css', '/hub/theme.js']) ok((await get(page)).status === 200, `serves ${page}`);
   const apps = await api('/api/apps');
-  const expected = ['box', 'documents', 'budget', 'tasks'];
-  ok(apps.status === 200 && apps.data.apps.length === 4 && expected.every((id) => apps.data.apps.some((a) => a.id === id && a.available)), 'the launcher lists all four apps, every one running', JSON.stringify(apps.data?.apps?.map((a) => [a.id, a.available, a.problem])));
+  const expected = ['box', 'tasks'];
+  ok(apps.status === 200 && apps.data.apps.length === 2 && expected.every((id) => apps.data.apps.some((a) => a.id === id && a.available)), 'the launcher lists both apps, each running', JSON.stringify(apps.data?.apps?.map((a) => [a.id, a.available, a.problem])));
   // Koma Shelf was removed in 6.0: its address is gone
   ok((await get('/manga/', { cookie: jar })).status === 404, 'Koma Shelf is gone (/manga/ is a 404)');
   ok((await get('/ironveil/', { cookie: jar })).status === 404 && (await get('/wickwright/', { cookie: jar })).status === 404, 'the games are gone (/ironveil/ and /wickwright/ are 404s)');
+  // e-Management and Purse were removed in 11.0
+  ok((await get('/docs/', { cookie: jar })).status === 404 && (await get('/budget/', { cookie: jar })).status === 404 && (await get('/docs/api/me', { cookie: jar })).status === 404, 'e-Management and Purse are gone (/docs/ and /budget/ are 404s)');
 
-  // --- e-Management ---
-  console.log('\ne-Management (/docs)');
-  const me = await get('/docs/api/me', { cookie: jar });
-  const meData = await json(me);
-  ok(me.status === 200 && meData?.username === 'admin' && meData.stores.length === 2, 'signed in through the shared cookie, with a personal and a work space');
-  const cats = await json(await get('/docs/api/s/personal/categories', { cookie: jar }));
-  ok(Array.isArray(cats) && cats.length > 0, 'a new account starts with the default categories');
-  const docBytes = crypto.randomBytes(5000);
-  const fd = new FormData();
-  fd.append('data', JSON.stringify({ title: 'Check document', doc_date: '2026-01-15', tagIds: [cats[0].tags[0]?.id].filter(Boolean) }));
-  fd.append('files', new Blob([docBytes]), 'scan.pdf');
-  const made = await fetch(`${B}/docs/api/s/personal/documents`, { method: 'POST', body: fd, headers: { Cookie: jar } });
-  const madeData = await json(made);
-  ok(made.status === 200 && madeData?.id, 'add a document with a file', JSON.stringify(madeData));
-  const userDocs = path.join(tmp, 'documents', 'admin-uuid-0000');
-  const stored = fs.existsSync(path.join(userDocs, 'personal', 'uploads')) ? fs.readdirSync(path.join(userDocs, 'personal', 'uploads')) : [];
-  ok(stored.length === 1 && fs.existsSync(path.join(userDocs, 'personal', 'ansc.db')) && fs.existsSync(path.join(userDocs, 'work', 'ansc.db')), 'its files live in documents/<account>/ of the data folder');
-  const list = await json(await get('/docs/api/s/personal/documents', { cookie: jar }));
-  const fileId = list?.[0]?.files?.[0]?.id;
-  const dl = await get(`/docs/api/s/personal/files/${fileId}`, { cookie: jar });
-  ok(dl.status === 200 && Buffer.from(await dl.arrayBuffer()).equals(docBytes), 'the file downloads intact');
-  ok((await get(`/docs/api/s/work/files/${fileId}`, { cookie: jar })).status === 404, 'a file of one space isn’t found in the other');
-  ok((await get('/docs/api/s/personal/categories', { cookie: jar, method: 'POST', body: JSON.stringify({ name: 'X' }), headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' } })).status === 403, 'cross-site changes are refused');
-  const appsNow = await api('/api/apps');
-  ok(appsNow.data.apps.find((a) => a.id === 'documents')?.used_bytes === docBytes.length, 'the launcher shows what e-Management stores');
-
-  // --- Purse ---
-  console.log('\nPurse (/budget)');
-  const fme = await get('/budget/api/auth/me', { cookie: jar });
-  const fmeData = await json(fme);
-  ok(fme.status === 200 && fmeData?.user?.username === 'admin' && fmeData.user.role === 'admin', 'signed in through the shared cookie, admin role from AkulavBox');
-  const fcats = await json(await get('/budget/api/categories', { cookie: jar }));
-  ok(fcats?.categories?.length > 0, 'a new account starts with the default categories');
-  const txBody = JSON.stringify({ kind: 'expense', amount: 12.5, currency: 'EUR', date: '2026-01-15', categoryId: fcats.categories.find((c) => c.kind === 'expense')?.id, payee: 'Check' });
-  ok((await get('/budget/api/transactions', { cookie: jar, method: 'POST', body: txBody, headers: { 'Content-Type': 'application/json' } })).status === 403, 'changes without the CSRF header are refused');
-  const tx = await get('/budget/api/transactions', { cookie: jar, method: 'POST', body: txBody, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'florin' } });
-  ok(tx.status === 201 || tx.status === 200, 'add a transaction', `${tx.status} ${JSON.stringify(await json(tx))}`);
-  ok(fs.existsSync(path.join(tmp, 'budget', 'florin.db')), 'its database lives in budget/ of the data folder');
-  const fjson = { cookie: jar, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'florin' } };
-  const setBudget = (v) => get('/budget/api/auth/me', { ...fjson, method: 'PATCH', body: JSON.stringify({ monthlyBudget: v }) });
-  const overview = async () => {
-    const r = await get('/budget/api/stats/overview', { cookie: jar });
-    const body = await json(r);
-    if (!body?.totals) throw new Error(`Purse's overview answered ${r.status}: ${JSON.stringify(body)}`);
-    return body.totals;
-  };
-  const sumOfCategories = (await overview()).categoryBudgets;
-  ok((await json(await setBudget(1234.5))).user.monthlyBudget === 1234.5 && (await overview()).budget === 1234.5, 'an overall monthly budget replaces the sum of the categories');
-  ok((await setBudget(-5)).status === 400, 'a negative monthly budget is refused');
-  await setBudget('');
-  ok((await overview()).budget === sumOfCategories, 'clearing it goes back to the sum of the category budgets');
-  const page = await get('/budget/', { cookie: jar });
-  const pageText = await page.text();
-  ok(page.status === 200 && /src="\/budget\/~[\w-]+\/app\.js"/.test(pageText), 'serves the page under /budget/');
-  ok((await get('/budget/')).status === 302, 'signed-out visitors go to the sign-in page');
-  const deep = await get('/budget/settings', { cookie: jar });
-  ok(deep.status === 200 && /src="\/budget\/~[\w-]+\/app\.js"/.test(await deep.text()), 'a deep link (/budget/settings) opens the page');
-  // every module, script and stylesheet the page links is served
-  const linked = [...pageText.matchAll(/(?:src|href)="(\/budget\/[^"]+)"/g)].map((m) => m[1]);
-  const missing = [];
-  for (const u of linked) if ((await get(u, { cookie: jar })).status !== 200) missing.push(u);
-  ok(linked.length > 10 && !missing.length, `the page's ${linked.length} files are served (Vue and Tailwind from this server)`, missing.join(', '));
-  // Tailwind is compiled on the server: the page links a stylesheet instead of the browser build
-  const twUrl = pageText.match(/href="(\/budget\/~[\w-]+\/tailwind\.css)"/)?.[1];
-  ok(twUrl && !/tailwind\.js|text\/tailwindcss/.test(pageText), 'the page links compiled Tailwind instead of compiling it in the browser');
-  const tw = twUrl ? await get(twUrl) : null;
-  const twText = tw ? await tw.text() : '';
-  ok(tw?.status === 200 && /immutable/.test(tw.headers.get('cache-control') || '') && /\.bg-surface\b/.test(twText) && /\.lg\\:hidden/.test(twText),
-    `the compiled stylesheet has the page's classes and is cached for good (${Math.round(twText.length / 1024)} KB)`);
+  // Tailwind is compiled ahead of time (build-css): pages link a stylesheet instead of the browser build
+  console.log('\nPages and styles');
   const troveHtml = await (await get('/box/')).text();
   const troveTw = troveHtml.match(/href="(\/box\/~[\w-]+\/tailwind\.css)"/)?.[1];
-  ok(troveTw && !/cdn\.tailwindcss\.com|cropper\.min\.js/.test(troveHtml) && (await get(troveTw)).status === 200, 'Trove loads its styles from this server, no blocking scripts from CDNs');
+  const tw = troveTw ? await get(troveTw) : null;
+  const twText = tw ? await tw.text() : '';
+  ok(tw?.status === 200 && !/tailwind\.js|text\/tailwindcss|cdn\.tailwindcss\.com/.test(troveHtml) && /immutable/.test(tw.headers.get('cache-control') || '') && /\.bg-surface\b/.test(twText),
+    `Trove links its compiled stylesheet, cached for good (${Math.round(twText.length / 1024)} KB)`);
   const vueRes = await get('/hub/vendor/vue.js');
   ok(/javascript/.test(vueRes.headers.get('content-type') || ''), 'Vue is served as JavaScript');
-  ok((await get('/budget/index.html')).status !== 200, 'index.html is not served past the sign-in check');
-  ok((await get('/budget/api/nope', { cookie: jar })).status === 404, 'unknown API paths are a JSON 404');
 
   // --- Tasks ---
   console.log('\nTasks (/tasks)');
@@ -211,6 +147,11 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   const tmissing = [];
   for (const u of tlinked) if ((await get(u, { cookie: jar })).status !== 200) tmissing.push(u);
   ok(tlinked.length > 20 && !tmissing.length, `the page's ${tlinked.length} files are served`, tmissing.join(', '));
+  const ttw = tpageText.match(/href="(\/tasks\/~[\w-]+\/tailwind\.css)"/)?.[1];
+  const ttwText = ttw ? await (await get(ttw)).text() : '';
+  ok(ttw && !/text\/tailwindcss/.test(tpageText) && /\.bg-surface\b/.test(ttwText) && /\.lg\\:/.test(ttwText), 'Tick links its compiled stylesheet, with the page’s classes');
+  ok((await get('/tasks/index.html')).status !== 200, 'index.html is not served past the sign-in check');
+  ok((await get('/tasks/api/nope', { cookie: jar })).status === 404, 'unknown API paths are a JSON 404');
   ok((await get('/tasks/')).status === 302, 'signed-out visitors go to the sign-in page');
   const tsummary = (await api('/api/apps')).data.apps.find((a) => a.id === 'tasks');
   ok(/open task/.test(tsummary?.summary || ''), 'the launcher says how many tasks are open', tsummary?.summary);
@@ -218,68 +159,50 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   // --- Admin console ---
   console.log('\nAdmin console');
   ok((await api('/api/admin/site-icon')).status === 404, 'the site icon check is gone');
-  ok((await api('/api/admin/apps/defaults', { method: 'PUT', body: { budget: { enabled: false } } })).status === 404, 'and so are per-app defaults');
-  const mk = await api('/api/admin/users', { method: 'POST', body: { username: 'appuser', password: 'apppass123', apps: { budget: { enabled: false } } } });
+  ok((await api('/api/admin/apps/defaults', { method: 'PUT', body: { tasks: { enabled: false } } })).status === 404, 'and so are per-app defaults');
+  const mk = await api('/api/admin/users', { method: 'POST', body: { username: 'appuser', password: 'apppass123', apps: { tasks: { enabled: false } } } });
   ok(mk.status === 200, 'create an account (old per-app choices are ignored)');
   const ul = await fetch(`${B}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'appuser', password: 'apppass123' }) });
   const ujar = cookieFrom(ul);
   const utoken = (await json(ul))?.token;
   const uapps = await json(await fetch(`${B}/api/apps`, { headers: { Authorization: `Bearer ${utoken}` } }));
-  ok(uapps?.apps?.length === 4 && uapps.apps.every((a) => a.enabled), 'the launcher shows every app to every account');
-  ok((await get('/docs/api/me', { cookie: ujar })).status === 200 && (await get('/budget/api/auth/me', { cookie: ujar })).status === 200 && (await get('/tasks/api/bootstrap', { cookie: ujar })).status === 200, 'every app lets the account in');
+  ok(uapps?.apps?.length === 2 && uapps.apps.every((a) => a.enabled), 'the launcher shows every app to every account');
+  ok((await get('/tasks/api/bootstrap', { cookie: ujar })).status === 200, 'every app lets the account in');
   ok((await fetch(`${B}/api/admin/console`, { headers: { Authorization: `Bearer ${utoken}` } })).status === 403, 'the console API is for admins only');
   const con = await api('/api/admin/console');
   const row = con.data?.users?.find((u) => u.username === 'appuser');
-  ok(con.status === 200 && row && 'documents' in row.apps && !('enabled' in row.apps.documents) && con.data.apps.length === 4 && !('defaults' in con.data), 'the console lists every account with what it keeps in each app', JSON.stringify(row?.apps));
-  ok((await api(`/api/admin/users/${row.id}/apps/documents`, { method: 'PATCH', body: { quota_bytes: 1000 } })).status === 404, 'per-app limits are gone');
-  await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 1000 } });
-  const big = new FormData();
-  big.append('data', JSON.stringify({ title: 'Too big', doc_date: '2026-01-15' }));
-  big.append('files', new Blob([crypto.randomBytes(4000)]), 'big.pdf');
-  const over = await fetch(`${B}/docs/api/s/work/documents`, { method: 'POST', body: big, headers: { Cookie: ujar } });
-  ok(over.status === 413, 'an upload past the account’s storage is refused', String(over.status));
-  const uDocs = path.join(tmp, 'documents', row.id);
-  ok(fs.existsSync(uDocs) && fs.readdirSync(path.join(uDocs, 'work', 'uploads')).length === 0, '…and nothing of it is kept');
+  ok(con.status === 200 && row && 'tasks' in row.apps && !('enabled' in row.apps.tasks) && con.data.apps.length === 2 && !('defaults' in con.data), 'the console lists every account with what it keeps in each app', JSON.stringify(row?.apps));
+  ok((await api(`/api/admin/users/${row.id}/apps/tasks`, { method: 'PATCH', body: { quota_bytes: 1000 } })).status === 404, 'per-app limits are gone');
   await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 5 * 1024 ** 3 } });
 
-  // one storage space for every app: e-Management's files count in the account's space, and when it
-  // is full, Trove refuses too
-  console.log('\nOne storage space for every app');
-  const small = new FormData();
-  small.append('data', JSON.stringify({ title: 'Small', doc_date: '2026-01-15' }));
-  small.append('files', new Blob([crypto.randomBytes(3000)]), 'small.pdf');
-  ok((await fetch(`${B}/docs/api/s/personal/documents`, { method: 'POST', body: small, headers: { Cookie: ujar } })).status === 200, 'store a document with a file');
+  // one storage space per account: Trove's files count in it, and a full space refuses more
+  console.log('\nOne storage space per account');
+  const tUpload = (id, size) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ upload_id: id, chunk_index: '0', total_chunks: '1', total_size: String(size), offset: '0' })) f.append(k, v);
+    f.append('file', new Blob([crypto.randomBytes(size)]), `${id}.bin`);
+    return fetch(`${B}/api/files/upload`, { method: 'POST', body: f, headers: { Authorization: `Bearer ${utoken}` } });
+  };
+  ok((await tUpload('spacecheck0', 3000)).status === 200, 'store a file in Trove');
   const sp = (await json(await fetch(`${B}/api/apps`, { headers: { Authorization: `Bearer ${utoken}` } })))?.space;
-  ok(sp && sp.apps.find((a) => a.id === 'documents')?.bytes === 3000 && sp.used_bytes === 3000 && sp.apps.some((a) => a.id === 'box' && a.name === 'Trove'), 'the launcher shows one space, split by app', JSON.stringify(sp));
-  ok((await json(await fetch(`${B}/api/user/profile`, { headers: { Authorization: `Bearer ${utoken}` } })))?.used_bytes === 3000, 'Trove’s profile counts every app');
-  ok((await json(await get('/docs/api/me', { cookie: ujar })))?.app_bytes === 3000, 'e-Management shows its own part of the space');
+  ok(sp && sp.used_bytes === 3000 && sp.apps.some((a) => a.id === 'box' && a.name === 'Trove' && a.bytes === 3000) && !sp.apps.some((a) => a.id === 'tasks'), 'the launcher shows the space (Tick keeps no files)', JSON.stringify(sp));
+  ok((await json(await fetch(`${B}/api/user/profile`, { headers: { Authorization: `Bearer ${utoken}` } })))?.used_bytes === 3000, 'Trove’s profile counts it');
   await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 3100 } });
-  const tUp = new FormData();
-  for (const [k, v] of Object.entries({ upload_id: 'spacecheck1', chunk_index: '0', total_chunks: '1', total_size: '500', offset: '0' })) tUp.append(k, v);
-  tUp.append('file', new Blob([crypto.randomBytes(500)]), 'x.bin');
-  const tOver = await fetch(`${B}/api/files/upload`, { method: 'POST', body: tUp, headers: { Authorization: `Bearer ${utoken}` } });
-  ok(tOver.status === 400 && /quota/i.test((await json(tOver))?.error || ''), 'Trove refuses a file once the other apps filled the space', String(tOver.status));
-  const docOver = new FormData();
-  docOver.append('data', JSON.stringify({ title: 'More', doc_date: '2026-01-15' }));
-  docOver.append('files', new Blob([crypto.randomBytes(500)]), 'more.pdf');
-  ok((await fetch(`${B}/docs/api/s/personal/documents`, { method: 'POST', body: docOver, headers: { Cookie: ujar } })).status === 413, 'and so does e-Management');
+  const tOver = await tUpload('spacecheck1', 500);
+  ok(tOver.status === 400 && /quota/i.test((await json(tOver))?.error || ''), 'a file past the account’s storage is refused', String(tOver.status));
   const conRow = (await api('/api/admin/console')).data.users.find((u) => u.id === row.id);
   ok(conRow?.space?.used_bytes === 3000 && conRow.space.quota_bytes === 3100, 'the Admin console shows the account’s whole space', JSON.stringify(conRow?.space));
   await api(`/api/admin/users/${row.id}/quota`, { method: 'PATCH', body: { quota: 5 * 1024 ** 3 } });
-  // a first visit creates the account's Purse row (delete-user must remove it)
-  await fetch(`${B}/budget/api/auth/me`, { headers: { Cookie: ujar } });
   const utask = await T('/tasks', { method: 'POST', body: { title: 'Their task' }, cookie: ujar });
   ok(utask.status === 201 && !(await json(await T('/tasks'))).tasks.some((t) => t.title === 'Their task'), 'one account doesn’t see another’s tasks');
 
-  ok((await api(`/api/admin/users/${row.id}/signout`, { method: 'POST' })).status === 200 && (await get('/docs/api/me', { cookie: ujar })).status === 401, '“Sign out everywhere” ends the cookie too');
+  ok((await api(`/api/admin/users/${row.id}/signout`, { method: 'POST' })).status === 200 && (await get('/tasks/api/bootstrap', { cookie: ujar })).status === 401, '“Sign out everywhere” ends the cookie too');
   const del = await api(`/api/admin/users/${row.id}`, { method: 'DELETE' });
   const { DatabaseSync } = require('node:sqlite');
-  const fdb = new DatabaseSync(path.join(tmp, 'budget', 'florin.db'), { readOnly: true });
-  const left = fdb.prepare('SELECT COUNT(*) AS n FROM users WHERE box_id = ?').get(row.id).n;
-  fdb.close();
+  const uFiles = path.join(tmp, 'box', 'users', row.id);
   const tdb = new DatabaseSync(path.join(tmp, 'tasks', 'tasks.db'), { readOnly: true });
   const tleft = tdb.prepare('SELECT COUNT(*) AS n FROM tasks WHERE user_id = ?').get(row.id).n;
   tdb.close();
-  ok(del.status === 200 && !fs.existsSync(uDocs) && left === 0 && tleft === 0, 'deleting an account removes its data in every app');
-  return { jar, docId: madeData?.id, taskTitle: other?.title };
+  ok(del.status === 200 && !fs.existsSync(uFiles) && tleft === 0, 'deleting an account removes its data in every app');
+  return { jar, taskTitle: other?.title };
 };

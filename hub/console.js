@@ -68,7 +68,7 @@ function appsHtml(d) {
       <dl>
         <dt>Address</dt><dd><a href="${esc(a.path)}">${esc(a.path)}</a></dd>
         <dt>Data folder</dt><dd class="mono" style="font-size:12px">${esc(a.folder)}</dd>
-        <dt>Stored</dt><dd>${a.id === 'budget' ? `${(t.items || 0).toLocaleString()} transactions · ${formatBytes(t.bytes || 0)} database` : `${formatBytes(t.bytes || 0)} · ${(t.items || 0).toLocaleString()} ${esc(t.label || 'items')}`}</dd>
+        <dt>Stored</dt><dd>${formatBytes(t.bytes || 0)} · ${(t.items || 0).toLocaleString()} ${esc(t.label || 'items')}</dd>
       </dl>
     </div>`;
   }).join('');

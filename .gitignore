@@ -31,3 +31,10 @@ desktop.ini
 .claude/settings.local.json
 # graphify knowledge graph (local, rebuilt with `graphify update .`)
 graphify-out/
+
+# the standalone Tailwind CLI (server/src/bin/build-css.rs)
+/tools/
+# the 10.x fixtures the check upgrades (test data, test keys)
+!scripts/test/fixtures/node-10/**/*.db
+# the Rust build
+/server/target/

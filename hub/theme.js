@@ -13,7 +13,7 @@
 // still: no animation and no pointer tracking, so an open tab costs the GPU nothing after it loads.
 (function () {
   var path = location.pathname;
-  var ACCENT = { '/box': '232 163 61', '/docs': '59 130 246', '/budget': '27 175 122', '/tasks': '139 92 246' };
+  var ACCENT = { '/box': '232 163 61', '/tasks': '139 92 246' };
   var accent = '232 163 61';
   for (var p in ACCENT) if (path.indexOf(p) === 0) accent = ACCENT[p];
 

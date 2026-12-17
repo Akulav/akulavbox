@@ -14,7 +14,7 @@ function spaceHtml(s) {
     </div>
     <div class="space-bar" role="img" aria-label="${total}% of your storage is used">${s.apps.filter((a) => a.bytes > 0).map((a) => `<span style="width:${pct(a.bytes)}%;--c:${esc(a.color)}" title="${esc(a.name)}: ${formatBytes(a.bytes)}"></span>`).join('')}</div>
     <ul class="space-legend">${s.apps.map((a) => `<li><span class="dot" style="--c:${esc(a.color)}"></span>${esc(a.name)} <span class="muted num">${formatBytes(a.bytes)}</span></li>`).join('')}</ul>
-    <p class="faint space-note" style="font-size:12px;margin-top:10px">One space for every app on your account. Purse and Tick keep no files.</p>`;
+    <p class="faint space-note" style="font-size:12px;margin-top:10px">One space for every app on your account. Tick keeps no files.</p>`;
 }
 
 async function main() {

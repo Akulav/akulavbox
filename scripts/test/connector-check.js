@@ -10,11 +10,11 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   console.log('\nAI connector');
 
   ok((await api('/api/connector/tokens', { method: 'POST', body: { name: 'x', scopes: {} } })).status === 400, 'a connector needs access to at least one app');
-  // manga (Koma Shelf, removed in 6.0) and ironveil (removed in 7.0): a scope for them is dropped
+  // manga (Koma Shelf, removed in 6.0), ironveil (7.0), documents and budget (11.0): their scopes are dropped
   const all = { box: 'write', documents: 'write', budget: 'write', tasks: 'write', ironveil: 'read', manga: 'write' };
   const made = await api('/api/connector/tokens', { method: 'POST', body: { name: 'Check AI', scopes: all, days: 7 } });
   const token = made.data?.token;
-  ok(made.status === 200 && /^akb_[\w-]{40,}$/.test(token || '') && made.data.connector.scopes.tasks === 'write' && !('manga' in made.data.connector.scopes) && !('ironveil' in made.data.connector.scopes), 'make a token with per-app access (a removed app’s scope is dropped)', JSON.stringify(made.data?.connector));
+  ok(made.status === 200 && /^akb_[\w-]{40,}$/.test(token || '') && made.data.connector.scopes.tasks === 'write' && ['manga', 'ironveil', 'documents', 'budget'].every((a) => !(a in made.data.connector.scopes)), 'make a token with per-app access (a removed app’s scope is dropped)', JSON.stringify(made.data?.connector));
   const listed = await api('/api/connector/tokens');
   ok(listed.data?.tokens?.some((t) => t.id === made.data.connector.id && !('token_hash' in t)) && listed.data.mcp_url.endsWith('/mcp'), 'the list never shows the token itself');
 
@@ -32,7 +32,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   ok(note.status === 202, 'MCP: notifications get 202');
   const tl = (await json(await mcp('tools/list', {})))?.result?.tools || [];
   const names = tl.map((t) => t.name);
-  ok(['akulavbox_account', 'trove_write_text_file', 'docs_create', 'purse_add_transaction', 'tick_add_task'].every((n) => names.includes(n)) && !names.some((n) => n.startsWith('koma_')),`MCP: ${names.length} tools, for every app (read-only where it is read-only)`);
+  ok(['akulavbox_account', 'trove_write_text_file', 'tick_add_task'].every((n) => names.includes(n)) && !names.some((n) => /^(koma|docs|purse)_/.test(n)),`MCP: ${names.length} tools, for every app (read-only where it is read-only)`);
   ok(tl.every((t) => t.inputSchema?.type === 'object' && typeof t.annotations?.readOnlyHint === 'boolean'), 'every tool has an input schema and read-only/destructive hints');
   ok((await json(await mcp('nope/nope', {})))?.error?.code === -32601, 'MCP: unknown methods are a JSON-RPC error');
 
@@ -47,12 +47,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   const task = data(await call('tick_add_task', { title: 'Call the bank', due_date: '2026-12-01', priority: 'high', tags: ['admin'] }))?.task;
   const done = data(await call('tick_complete_task', { id: task?.id }))?.task;
   ok(task?.id && task.priority === 'high' && done?.status === 'done', 'Tick: add a task and tick it off');
-  const txn = data(await call('purse_add_transaction', { amount: 9.5, currency: 'eur', payee: 'Check café', category: 'dining' }))?.transaction;
-  ok(txn?.amount === 9.5 && txn.category === 'Dining out', 'Purse: add an expense, with the category found by name', JSON.stringify(txn));
-  ok((await call('purse_add_transaction', { amount: 1, category: 'no such thing' }))?.isError, 'Purse: an unknown category is explained');
-  const doc = data(await call('docs_create', { space: 'work', title: 'Contract from the AI', date: '2026-03-04', number: 'C-7' }));
-  ok(doc?.id && data(await call('docs_list', { space: 'work', query: 'contract from' }))?.documents?.[0]?.number === 'C-7', 'e-Management: add a document and find it');
-  ok(data(await call('docs_delete', { space: 'work', id: doc?.id }))?.ok === true, 'e-Management: delete it');
+  ok((await call('docs_create', { space: 'work', title: 'x' }))?.isError, 'tools of removed apps are gone');
 
   // the change log: what the pages and the AI changed, with who did it
   await api('/api/folders', { method: 'POST', body: { name: 'Made on the page' } });
@@ -60,7 +55,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   const tickLog = data(await call('akulavbox_changes', { app: 'tasks', only_ai: true }));
   ok(log?.changes?.some((c) => c.app === 'Trove' && /Made on the page/.test(c.what) && c.by === 'the account’s own pages')
     && log.changes.some((c) => c.app === 'Trove' && /From the AI/.test(c.what) && c.by === 'AI connector “Check AI”')
-    && log.changes.some((c) => c.what === 'Tool docs_delete' && /"space":"work"/.test(c.arguments)), 'change log: page changes, AI changes and AI tool calls, each with who did it', JSON.stringify(log?.changes?.slice(0, 6)));
+    && log.changes.some((c) => c.what === 'Tool trove_write_text_file' && /"name":"note\.md"/.test(c.arguments)), 'change log: page changes, AI changes and AI tool calls, each with who did it', JSON.stringify(log?.changes?.slice(0, 6)));
   ok(tickLog?.changes?.length >= 2 && tickLog.changes.every((c) => c.app === 'Tick' && c.by.startsWith('AI connector')), 'change log: by app, only what an AI did');
   const adminLog = await api('/api/admin/activity?kind=ai&limit=200');
   ok(adminLog.data?.items?.some((a) => a.action === 'change.tasks' && a.via === 'AI connector “Check AI”'), 'Admin → Activity lists what AI connectors changed');
@@ -107,7 +102,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   ok(/^akb_/.test(tok?.access_token || '') && /^akbr_/.test(tok.refresh_token || '') && tok.token_type === 'Bearer' && tok.expires_in > 0, 'OAuth: the code becomes an access and a refresh token', JSON.stringify(tok)?.slice(0, 120));
   ok((await tokenReq({ grant_type: 'authorization_code', code: code2, redirect_uri: q.redirect_uri, client_id: client.client_id, code_verifier: verifier })).status === 400, 'OAuth: a code works only once');
   const oTools = ((await json(await mcp('tools/list', {}, tok.access_token)))?.result?.tools || []).map((t) => t.name);
-  ok(oTools.includes('tick_add_task') && oTools.includes('trove_list_folder') && !oTools.includes('trove_write_text_file') && !oTools.includes('purse_categories'), 'OAuth: the app gets exactly what was approved');
+  ok(oTools.includes('tick_add_task') && oTools.includes('trove_list_folder') && !oTools.includes('trove_write_text_file') && !oTools.some((n) => n.startsWith('purse_')), 'OAuth: the app gets exactly what was approved');
   const ref = await json(await tokenReq({ grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: client.client_id }));
   ok(ref?.access_token && ref.access_token !== tok.access_token && (await mcp('ping', {}, tok.access_token)).status === 401 && (await mcp('ping', {}, ref.access_token)).status === 200, 'OAuth: refreshing gives a new pair and retires the old token');
   const denied = await api('/api/oauth/approve', { method: 'POST', body: { ...q, deny: true } });
