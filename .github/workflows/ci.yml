@@ -1,6 +1,7 @@
-# CI: quick static checks and the dependency audit. GitHub never compiles the server: the machines
-# that run AkulavBox build it themselves from the source (npm start is cargo run), and the unit and
-# end-to-end tests run locally before each release (npm test, npm run check).
+# CI: basic checks on every push to main and every pull request; release.yml runs them again before a release.
+# "Version" is the same in every Akulav web-app repository (docs/RELEASING.md); "Checks" is this project's own.
+# GitHub never compiles the server: the machines that run AkulavBox build it themselves (npm start is cargo run),
+# and the unit and end-to-end tests run locally before each release (npm test, npm run check).
 name: CI
 
 on:
@@ -8,42 +9,44 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
-# a newer push to the same branch or PR replaces the run still going
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  lint:
-    name: Lint
+  version:
+    name: Version
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v5
+      - name: The version file and CHANGELOG.md agree
+        run: bash .github/scripts/version.sh
+
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
       # the pages and scripts: syntax, index.html preloads, built styles present, one version everywhere
-      - run: npm run lint
+      - name: Lint
+        run: npm run lint
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
       - name: Format
         run: cargo fmt --manifest-path server/Cargo.toml --check
-
-  audit:
-    name: Dependency audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # known vulnerabilities in the crates fail the run
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - name: cargo audit
+      # known vulnerabilities in the crates fail the run
+      - name: Dependency audit
         run: |
           cargo install cargo-audit --locked --quiet
           cd server && cargo audit

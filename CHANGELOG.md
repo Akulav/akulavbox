@@ -1,8 +1,19 @@
 # Changelog
 
-All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
+All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
-## 11.1.0 (2026-12-20)
+## [11.1.1] - 2026-12-21
+
+Documentation and release tooling only: the server and the pages are unchanged.
+
+### Changed
+
+- Releases follow the convention shared by every Akulav web app ([docs/RELEASING.md](docs/RELEASING.md)): pushing `vX.Y.Z` reruns the CI checks, verifies the tag matches the version file, takes the notes from this changelog and publishes GitHub's source archives (.zip, .tar.gz) with `akulavbox-X.Y.Z-SHA256SUMS.txt`. `.github/scripts/version.sh` does the version and notes checks, the same file in every repository.
+- CI (`ci.yml`) has the same two jobs everywhere: **Version** (the version file and this changelog agree) and **Checks** (`npm run lint`, `cargo fmt --check` and `cargo audit`).
+- This changelog's headings are now `## [X.Y.Z] - YYYY-MM-DD` (Keep a Changelog), as in the other repositories; `npm run lint` reads that form.
+- README: the download link goes to the latest release and says what it holds; the documentation list has RELEASING.
+
+## [11.1.0] - 2026-12-20
 
 An API for a native (iPhone) app, faster thumbnails and pages, link downloads that resume, security fixes, and a full API reference.
 
@@ -25,28 +36,28 @@ An API for a native (iPhone) app, faster thumbnails and pages, link downloads th
 - Tick read its page from disk on the server's request workers, which could hold up other requests on a slow disk.
 - A trim with an endless end time was accepted.
 
-## 11.0.4 (2026-12-17)
+## [11.0.4] - 2026-12-17
 
 ### Changed
 - Every version now has a GitHub Release, with its changelog entry as notes and only the source code (`.tar.gz`, `.zip`): machines that run AkulavBox build it themselves. GitHub no longer compiles or tests the server; it checks the pages, the formatting and the dependency advisories.
 
-## 11.0.3 (2026-12-17)
+## [11.0.3] - 2026-12-17
 
 ### Fixed
 - Dependencies: the bundled SQLite is updated for CVE-2026-119375 (`rusqlite` 0.44, RUSTSEC-2026-0459), and `zip` 9.9 replaces 4.6 for six advisories about unpacking zips (AkulavBox only writes zips, for folder and album downloads, so those never applied here, but the audit in CI flagged them).
 - Building the server now needs **Rust 1.89 or later** (was 1.85), which the new versions require. Run `rustup update` before updating if `rustc --version` is older.
 
-## 11.0.2 (2026-12-17)
+## [11.0.2] - 2026-12-17
 
 ### Fixed
 - **`npm start` starts the server again.** In 11.0.0 and 11.0.1 it stopped at once with "`cargo run` could not determine which binary to run", because the crate also holds the `build-css` tool; the server is now `cargo run`'s default. The first start after updating compiles the server, which takes a few minutes on a small machine; later starts are quick.
 
-## 11.0.1 (2026-12-17)
+## [11.0.1] - 2026-12-17
 
 ### Fixed
 - **Uploads take less than half the CPU** (4 ms → 1.7 ms of the server's time for a small file, 7.5 ms → 3.7 ms for 1 MB). The free-disk check on every upload chunk asked the system each time, which is slow on Windows; a reading is now reused for two seconds while the disk is far from full (within 1 GB of `DISK_RESERVE_MB` it still asks every time). A file sent in one piece also skips a temporary file it didn't need.
 
-## 11.0.0 (2026-12-17)
+## [11.0.0] - 2026-12-17
 
 AkulavBox's server is rewritten in Rust, and e-Management and Purse are gone. An existing server upgrades in place: the same data folder, `.env` and keys, and nobody is signed out. See "Upgrading to 11.0" in the README.
 
@@ -62,7 +73,7 @@ AkulavBox's server is rewritten in Rust, and e-Management and Purse are gone. An
 - **e-Management and Purse, with their data.** On the first start, `data/documents/` and `data/budget/` are deleted, and so are their entries in the activity log. Export what you want to keep on 10.x first (or keep a 10.x full backup, which still holds them). Backups made before 11.0 restore with those parts skipped. AI connectors lose their e-Management and Purse tools and access.
 - `node scripts/backup.js`: it is now `akulavbox backup export|import|check` (the same options and `AKB_PASSPHRASE`).
 
-## 10.0.0 (2026-12-09)
+## [10.0.0] - 2026-12-09
 
 AkulavBox is now feature complete: from here on, small fixes and polish as they come up.
 
@@ -80,12 +91,12 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - Security review: a URL like `/api/library/folder/constructor` created a locked, undeletable folder named "Object", and a few similar names (`toString`) made Trove's library, Purse's transaction list and an AI tool fail with a server error. They're refused now.
 - Dependencies: `glob` and `minimatch` updated for two advisories (not reachable here: they only see patterns the server sets).
 
-## 9.1.1 (2026-12-09)
+## [9.1.1] - 2026-12-09
 
 ### Fixed
 - **Opening and closing videos no longer makes the server's memory grow.** When you closed a video (or skipped ahead in it), the browser stopped its download, but the server kept the file open with its read buffers, for good: two or more files per video opened, until the server restarted. They're closed now. The background check that reads each new video's format had the same leak and is fixed with it.
 
-## 9.1.0 (2026-12-09)
+## [9.1.0] - 2026-12-09
 
 ### Added
 - **Memory and background work** in Server settings → Dashboard: how much memory AkulavBox uses and where it goes (JavaScript, buffers, libraries), the downloads that are open by status, and the tools running for them (yt-dlp, ffmpeg, ffprobe) with their own memory on Linux. `GET /api/admin/system` returns it as `memory` and `work`.
@@ -96,7 +107,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **Much less memory for photo thumbnails.** Each photo is decoded once, straight down to thumbnail size, instead of once per size at full resolution, and two photos are made at a time instead of up to six. Opening a large album for the first time no longer pushes the server to hundreds of MB more.
 - Refresh in Server settings no longer freezes the server for a few seconds: it looked at yt-dlp and ffmpeg synchronously, holding every other request (and it did so every 3 seconds while the tools were installing).
 
-## 9.0.0 (2026-12-03)
+## [9.0.0] - 2026-12-03
 
 ### Changed
 - **Server settings belong to AkulavBox**, not Trove: it's its own page at `/settings`, with four tabs: **Dashboard** (the server, the link downloader, accounts), **Storage** (the disk and the storage check), **Backup & restore** (now a tab of its own: download, schedule and restore a full backup) and **Activity** (the log). Old links to Trove's `#/admin/…` land on it.
@@ -106,7 +117,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 ### Removed
 - **Updates from GitHub.** The Updates panel, its routes (`/api/admin/updates`, `/apply`, `/rollback`) and `UPDATES`, `UPDATE_REPO`, `UPDATE_BRANCH` and `GITHUB_TOKEN` in `.env` are gone. Upgrade by updating the code and restarting (see the README). A `data/updates/` folder left by an earlier update can be deleted.
 
-## 8.0.0 (2026-12-03)
+## [8.0.0] - 2026-12-03
 
 ### Removed
 - **Per-account app access.** Every account can use every app (Trove, e-Management, Florin, Tick); the only limit is the account's storage. The app switches, per-app limits and "defaults for new accounts" are gone from the Admin console, along with their routes (`PATCH /api/admin/users/:id/apps/:app`, `PUT /api/admin/apps/defaults`). Apps you had turned off for an account are on again. `DOCUMENTS_QUOTA_MB` in `.env` is ignored. A database step drops the `user_apps` table.
@@ -120,7 +131,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **Link downloads can't be steered into the server's own network by a playlist.** Pasted links were checked, but the entries of a playlist or channel come from the site: one listing `http://127.0.0.1/…` or a LAN address was queued and fetched. Every link is now checked again just before it downloads, and such entries are skipped.
 - Profile pictures must be real base64 images (only the start of the data URL was checked).
 
-## 7.2.0 (2026-12-03)
+## [7.2.0] - 2026-12-03
 
 ### Added
 - **A full change log.** Every change made in every app (Trove, e-Management, Florin, Tick: anything added, changed, moved or deleted) is recorded in Admin → Activity, with who made it and when. New filters: "Changes in apps" and "AI connectors".
@@ -128,7 +139,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **The change log in the AI connector:** a new tool, `akulavbox_changes`, lets an AI read the account's own log, newest first, by app, by text, or only what AIs did. It only shows the apps the connector may read.
 - **Tick: I'm feeling lucky.** A button in each view's header opens a random open task from that view, for when it's hard to pick what to do next.
 
-## 7.1.0 (2026-11-29)
+## [7.1.0] - 2026-11-29
 
 ### Added
 - **AV1 on the graphics card.** Link downloads, trims and "Convert to AV1" use a GPU that can encode AV1 when the server has one: NVIDIA (NVENC, RTX 40 and newer), Intel (Quick Sync: Arc, Core Ultra), AMD (AMF, RX 7000 and newer) or VA-API on Linux. Each one ffmpeg lists is tried on a few frames at start, and the CPU encoders (SVT-AV1, libaom) stay the fallback, so nothing changes on a server without one. `VIDEO_ENCODER=cpu` keeps encoding on the CPU; the Admin panel shows which encoder is in use.
@@ -141,7 +152,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **HSTS** (`Strict-Transport-Security`) on every response served over HTTPS, directly or behind a proxy with `TRUST_PROXY=1` (e-Management already had it).
 - **e-Management's backup import can't fill the disk.** The archive was checked against the account's free space by its `Content-Length` only: an upload without one (chunked) or a small archive that unpacks to gigabytes went through. What it unpacks is now counted as it streams and stopped past the account's room.
 
-## 7.0.0 (2026-11-28)
+## [7.0.0] - 2026-11-28
 
 ### Removed
 - **The games Ironveil and Wickwright are gone.** AkulavBox is now Trove, e-Management, Florin and Tick. Their addresses (`/ironveil/`, `/wickwright/`) answer 404, their AI connector tools and scopes are dropped, and their saves no longer count in your storage. Their data folders (`ironveil/`, `wickwright/` in the data folder) are left untouched; delete them by hand if you don't need the saves. Older backups still restore, with the games' part skipped.
@@ -163,7 +174,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **Florin** has the theme button in the top bar like every other app (the sidebar switch is gone; Settings keeps the full choice), and one Add button instead of two on the dashboard.
 - The sign-in page no longer mentions webtoons.
 
-## 6.4.0 (2026-11-22)
+## [6.4.0] - 2026-11-22
 
 ### Added
 - **Wickwright, a new game** (`/wickwright/`): a deckbuilding roguelike by candlelight. Lowmere's lamps are going out, and Maren, the last wickwright of the Chandlers' Guild, must descend through the Undercroft and relight the Wick. Pick a path down a branching map of fights, elites, unknown stops, Hearths, the Peddler and caches; fight turn by turn with Flame, a hand of cards, Ward, Embers and statuses (Scorch, Blaze, Brittle, Dimmed), always seeing what each foe means to do; win cards, trinkets and tinctures, temper cards at Hearths, and beat three bosses across three acts. 41 cards, 21 kinds of foe, 25 trinkets, 9 tinctures and 13 events.
@@ -172,14 +183,14 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **Saved to your account.** The descent in progress, even in the middle of a fight, and the story so far are saved on the server after every step, so you can carry on from another device. A tab that fell behind can't overwrite a newer game. The saves count in your storage, go with your account if it is deleted, and are in full backups.
 - Plays with a mouse (drag a card onto a foe, or click it and then the foe), with the keyboard (1–9, arrows, Enter, E), and by touch, on desktops and phones.
 - The AI connector can read your progress (`wickwright_progress`), and the launcher shows it.
-## 6.3.0 (2026-11-21)
+## [6.3.0] - 2026-11-21
 
 ### Changed
 - **Tick 1.2: one simple board.** Every view is now a board with **To do** and **Done** side by side (one above the other on phones); the List and Calendar layouts, the layout switch and "Group by" are gone. Your to-dos, lists, due dates and repeats are untouched.
 - **One place to add a to-do.** The "Add a card" box at the bottom of the To do column is gone; the add box at the top of the page does it.
 - An empty list or view says so inside its To do column.
 
-## 6.2.0 (2026-11-21)
+## [6.2.0] - 2026-11-21
 
 ### Changed
 - **Tick fits the window on a computer.** The page itself no longer scrolls: the title and the add box stay put and only the tasks scroll beneath them. The board's two columns each scroll by themselves, and the calendar fits the whole month in the window, with each day showing as many tasks as it has room for and "+n more" for the rest. Phones scroll the page as before.
@@ -187,7 +198,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **Ticking a to-do is easier to hit.** The check is a little bigger, and a click just around it counts too.
 - **Big lists in Tick stay quick and tidy.** A list draws its first 150 to-dos and the rest as you scroll, a long board column shows 100 cards at a time, and the group headers (days, due dates, priorities, lists) fold away with a click, remembered per view on this device.
 
-## 6.1.0 (2026-11-21)
+## [6.1.0] - 2026-11-21
 
 ### Changed
 - **Tick 1.1: what you finished stays in sight.** Done to-dos are no longer hidden: they sit in a **Completed** part under the open ones of every list view, newest first, quieter, with when they were done. A to-do you tick slides out of the list and lands at the top of Completed with a short green glow. Today shows what you finished today. Fold Completed away if you like (remembered on this device); the "Show done tasks" setting is gone.
@@ -202,12 +213,12 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 ### Removed
 - Code nobody used: `src/core/authMiddleware.js`, the clean-up of the `chat_temp/` folder chat left behind before 3.0, the updater's handling of `frontend/` (Trove's page before 5.1), and the storage bar's fallback for servers before 5.0.
 
-## 6.0.1 (2026-11-21)
+## [6.0.1] - 2026-11-21
 
 ### Fixed
 - **Quit in Ironveil (0.4.1) takes you back to your apps.** It auto-saves, waits until the save reaches your account, then opens the launcher; before, it did nothing in the browser.
 
-## 6.0.0 (2026-11-21)
+## [6.0.0] - 2026-11-21
 
 ### Removed
 - **Koma Shelf is gone** (`/manga/`), with all its code, its AI connector tools and its settings (`MANGA_QUOTA_MB`, `MANGA_MAX_UPLOAD_MB`, `MANGA_SITE_NAME`). Nothing is deleted from disk: `data/manga/` stays as it was, but it no longer counts in anyone's storage and full backups leave it out. Delete it yourself when you no longer need it. Backups made before 6.0 still restore, skipping Koma Shelf's part. Connector tokens lose their Koma Shelf access.
@@ -222,7 +233,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 
   It's cheap to draw, and it stands still when motion is off (Trove → Profile) or your device asks for reduced motion.
 
-## 5.6.0 (2026-11-21)
+## [5.6.0] - 2026-11-21
 
 ### Added
 - **Ironveil 0.4.0: a save manager and auto-save.** Press L (or Saves, or Load Game on the main menu) to see the auto-save, the quick save and six slots, each with its wave, time played and when it was saved; save into a slot, load one or delete one. The game auto-saves every 2 minutes (1, 2, 5 or off) and as each wave starts. Every slot is saved to your account like before.
@@ -230,12 +241,12 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 ### Fixed
 - Ironveil no longer freezes when you click a building placed while paused, or go to the main menu from the pause menu. Its main menu also opens faster.
 
-## 5.5.1 (2026-11-21)
+## [5.5.1] - 2026-11-21
 
 ### Fixed
 - **Ironveil 0.3.1:** a dragged conveyor line turns wherever you turn the mouse, as many times as you like (it made a single corner of its own choosing). The Matter Depot is in the build bar from the very start and needs no research or power: put one next to a drill and the ore goes straight to the Core.
 
-## 5.5.0 (2026-11-21)
+## [5.5.0] - 2026-11-21
 
 ### Changed
 - **Ironveil 0.3.0: an easier start, clearer goals, better conveyors and more spectacle.**
@@ -251,17 +262,17 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
   - Bigger explosions, chain blasts for hives and bosses, shell casings, forked lightning, wave banners, kill streaks, fireflies at night and more detail on the ground.
   - Saves from before keep working: the quick save and your profile load as they are.
 
-## 5.4.2 (2026-11-21)
+## [5.4.2] - 2026-11-21
 
 ### Fixed
 - Trove's link downloads line up: a download's status ("Added", "Failed", the progress) sits centred beside its Open, Try again and remove buttons instead of up on the title line, and every status ends in the same place whatever buttons its row has.
 
-## 5.4.1 (2026-11-21)
+## [5.4.1] - 2026-11-21
 
 ### Fixed
 - Florin and Tick have the account menu (your profile picture, the app switcher) at the top right on wide screens too, like Trove, e-Management and Koma Shelf, instead of at the bottom of the sidebar. Ironveil keeps it on the left, out of the game's way.
 
-## 5.4.0 (2026-11-20)
+## [5.4.0] - 2026-11-20
 
 ### Added
 - **Ironveil, a game, is an AkulavBox app** at `/ironveil/`: Akulav's automation and tower-defense game (mine, build supply lines and factories, hold off the swarm) in its browser build, with the same sign-in as every app. **Your progress is saved to your account**, so it follows you to any browser: the profile (Legacy shards, achievements, lifetime stats) and the quick save (F5) are written to the server in the background a moment after the game saves them, and a save that can't reach the server waits in the browser and goes out on the next visit.
@@ -271,12 +282,12 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
   - `npm run ironveil` rebuilds the game from `../strategy-game` (Rust, with the `wasm32-unknown-unknown` target) and copies it into `apps/ironveil/public/game/`.
 - The shared account menu can open sideways (`<akb-account side>`), for a page that fills the screen.
 
-## 5.3.1 (2026-11-20)
+## [5.3.1] - 2026-11-20
 
 ### Changed
 - README: the same footer as Akulav's other projects.
 
-## 5.3.0 (2026-11-20)
+## [5.3.0] - 2026-11-20
 
 ### Added
 - **Phones: every section one tap away.** Florin and Tick get a bottom bar like Trove's (Florin: Home, Transactions, Analytics, Budgets, Settings; Tick: Inbox, Today, Upcoming, Flagged with their counts, and More for lists, tags and search). Their phone headers now show the brand on the left and your account on the right, like every other app.
@@ -295,7 +306,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 ### Fixed
 - **Trove sometimes came up unstyled or half-styled, and Ctrl+F5 only fixed it some of the time.** Its styles came from a script on a CDN, built in the browser after the page had started drawing; when that script was slow, failed, or lost the race with the first render, the page broke. Its styles now come from this server, built in advance (above).
 
-## 5.2.0 (2026-11-20)
+## [5.2.0] - 2026-11-20
 
 ### Added
 - **The apps keep each other up to date.** Signing out in any app signs out every open tab of every app at once. Storing or deleting files in Trove or e-Management updates the storage shown on the launcher and in Trove straight away, and a new profile picture shows in every open app's menu. It all happens in the browser (one shared channel), with no polling and no extra connection to the server. On the server, the apps announce what happened on a small event bus (storage changed, account deleted, app access changed) instead of calling into each other.
@@ -311,7 +322,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 - **e-Management's space import ignored the storage limit:** an archive larger than the account's free space was imported anyway. It's now refused when it doesn't fit (counting the space it replaces).
 - CI's run without the optional native modules (no `sharp`, so no Koma Shelf) failed since 5.0 on a test that expected Koma Shelf's connector tools.
 
-## 5.1.0 (2026-11-20)
+## [5.1.0] - 2026-11-20
 
 ### Added
 - **Switch apps from any app.** The account menu of every app now starts with your apps (Trove, e-Management, Koma Shelf, Florin, Tick), the current one marked, so you can jump straight from one to another without going back to the launcher.
@@ -328,7 +339,7 @@ AkulavBox is now feature complete: from here on, small fixes and polish as they 
 ### Upgrading
 - Nothing to do. Trove's tables move into `box/trove.db` on the first start (a few seconds for a large library). Full backups keep their format: backups from any version restore, and backups made now restore on 5.0 too.
 
-## 5.0.0 (2026-11-20)
+## [5.0.0] - 2026-11-20
 
 AkulavBox becomes the account and the server around its apps, the way a Google account holds its apps, and each app gets a name of its own: the files app is now **Trove**, and there is a new app, **Tick**.
 
@@ -355,7 +366,7 @@ AkulavBox becomes the account and the server around its apps, the way a Google a
 - One database step on the first start (the AI connector's tables). Nothing moves on disk and no address changes.
 - **Storage is counted per account now, across apps.** e-Management's and Koma Shelf's separate quotas are gone: what an account already stores there now counts towards its storage size. Check the Admin console; raise the size of any account that is over it (it can't add files until then, and nothing is deleted). Limits you set before, per account or in the defaults, stay as limits inside the space. `DOCUMENTS_QUOTA_MB` and `MANGA_QUOTA_MB` now only set such a limit when they are in `.env`.
 
-## 4.1.0 (2026-11-20)
+## [4.1.0] - 2026-11-20
 
 ### Added
 - **Your profile picture in every app.** e-Management, Koma Shelf, Florin, the launcher and the Admin console show the picture you set in AkulavBox, in one shared account menu: your name and role, the app's own links, then All apps, Profile & password, Admin console (for admins) and Sign out.
@@ -369,7 +380,7 @@ AkulavBox becomes the account and the server around its apps, the way a Google a
 ### Upgrading
 - Nothing to do. Florin's database gets one upgrade step on the first start. A theme picked in Florin or Koma Shelf before is replaced by the shared one, AkulavBox's.
 
-## 4.0.1 (2026-11-20)
+## [4.0.1] - 2026-11-20
 
 ### Changed
 - **Florin's page is rewritten in Vue 3**, the same way as the rest of AkulavBox: plain ES modules with string templates and no build step. It looks and works as before; the charts are now drawn by Florin itself (SVG) instead of Recharts. Vue and Tailwind's browser build are served by the server, so the page also works without internet.
@@ -382,7 +393,7 @@ AkulavBox becomes the account and the server around its apps, the way a Google a
 ### Upgrading
 - Run `npm install` (or use Admin → Updates, which does it): there is a new dependency, `@tailwindcss/browser`.
 
-## 4.0.0 (2026-11-19)
+## [4.0.0] - 2026-11-19
 
 AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-Management** (documents), **Koma Shelf** (webtoons) and **Florin** (budgets).
 
@@ -406,18 +417,18 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 - Everyone stays signed in, and every existing account can use every app with the default quotas. Turn apps off or change quotas in the Admin console.
 - Run `npm install` (or use Admin → Updates, which does it): there are new dependencies (`vue`, `yauzl`, `@fontsource/dela-gothic-one`).
 
-## 3.2.0 (2026-11-12)
+## [3.2.0] - 2026-11-12
 
 ### Added
 - **Checklists in Markdown notes.** Lines like `- [ ] milk` and `- [x] bread` show as real checkboxes in the preview, without bullets; ticked items fade and are struck through. Click a box to tick or untick it: the note is saved right away, exactly as if you had edited that one line. Nested, numbered and quoted items work, and examples inside code blocks are left alone. Notes you can't edit (read-only shares, files too large to edit) show the boxes without letting you change them.
 
-## 3.1.4 (2026-11-12)
+## [3.1.4] - 2026-11-12
 
 ### Fixed
 - **On Node 22, deleting files for good failed** (since 3.1.1): emptying the trash, deleting items from it, the automatic clean-up of old trash, and the storage check's clean-up answered with a server error and left everything in place. The database statements behind it used numbered placeholders, which Node 22's SQLite module can't bind (newer Node versions can). Nothing was lost: the files just stayed in the trash.
 - `npm run lint` now refuses numbered SQL placeholders, and the test suite passes on Node 22.13, the oldest supported version.
 
-## 3.1.3 (2026-11-11)
+## [3.1.3] - 2026-11-11
 
 ### Security
 - **Fastify 5** (5.12.8) replaces Fastify 4, which no longer gets fixes. This closes several high-severity advisories, among them an authentication bypass through malformed URLs reaching not-found handlers, plus header and body validation bypasses. The plugins move with it: `@fastify/static` 10 (closes a route-guard bypass via path traversal), `@fastify/multipart` 10 and `@fastify/cors` 11.
@@ -429,7 +440,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 - When `CORS_ORIGIN` is set, the listed sites may use every method the API needs (`@fastify/cors` 10+ only allows GET, HEAD and POST by default).
 - CI: the lockfile check uses `npm ci --dry-run`, so a lockfile written by a newer npm (which records `libc` for sharp's Linux builds) no longer fails it. The workflow uses `actions/checkout` and `actions/setup-node` v7, which run on Node 24, and the test jobs have readable names.
 
-## 3.1.2 (2026-11-11)
+## [3.1.2] - 2026-11-11
 
 ### Added
 - **Continuous integration** on GitHub Actions: every push and pull request runs the static checks, then the full end-to-end test on Linux (Node 22.13 and 24, with and without the optional native modules) and on Windows. The lockfile must match `package.json`. A dependency audit runs alongside and reports without failing the build for now.
@@ -438,7 +449,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Security
 - Dependencies updated within their current versions, fixing the critical `proxy-addr` advisory and advisories in `@fastify/busboy` (uploads), `fast-uri` and `brace-expansion`.
 
-## 3.1.1 (2026-11-11)
+## [3.1.1] - 2026-11-11
 
 ### Changed
 - The video format badge sits on the same dark pill as the resolution and length, so it can be read on any cover, even a white one.
@@ -458,13 +469,13 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 - Permanently deleting files (emptying the trash) and the locked-folder lookups behind every listing, upload and move reuse prepared statements.
 - The downloads list checks in every 10 seconds instead of every 1.2 while its tab is in the background.
 
-## 3.1.0 (2026-11-11)
+## [3.1.0] - 2026-11-11
 
 ### Added
 - **The video format is shown on every video card**, next to the small film watermark: AV1 (highlighted), H.264, HEVC, VP9 and so on, and in the viewer's details as **Format**. Downloads, trims and conversions record it. Videos uploaded by hand, moved into Videos, or already in your library are read in the background by ffprobe (without writing a decrypted copy to disk). Until then the card shows the file type, such as WEBM.
 - **Convert to AV1** for videos that aren't AV1 yet, from the viewer's details panel, a video's menu, or for a whole selection. The video is re-encoded in the download queue (one at a time, with progress) and replaced in place, keeping its details, cover and collections. It's only replaced if the AV1 version is smaller, and the list shows how much was saved. Works in Videos and XXX, and needs ffmpeg with an AV1 encoder (installed automatically).
 
-## 3.0.0 (2026-11-11)
+## [3.0.0] - 2026-11-11
 
 ### Breaking
 - **Chat, friends and voice calls are gone.** The Chat section, friend requests, messages, temporary chat files, presence and WebRTC calls are removed, along with Socket.IO and the `TURN_*`, `CF_TURN_*` and `STUN_URLS` settings. Upgrading deletes the stored messages and friend lists, gives back the quota used by chat files, and removes `chat_temp/`.
@@ -494,7 +505,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Performance
 - Folder listings, moves and zip downloads reuse prepared statements instead of preparing one per folder visited. The download queue's status lookups have an index.
 
-## 2.10.0 (2026-11-09)
+## [2.10.0] - 2026-11-09
 
 ### Added
 - **Scheduled backups.** In Admin → Backup and restore, back up daily or weekly at a set hour into any folder on the server. The newest backups you choose to keep stay, and older ones are deleted. If the server was off at the scheduled time, the backup runs once when it starts. **Back up now** makes one on demand. The page shows the next run, the last backup and any failure. The passphrase can come from `BACKUP_PASSPHRASE` in `.env`, or it's saved from Admin, encrypted with `MASTER_KEY`. A schedule restored onto a server with another key asks for the passphrase again.
@@ -504,7 +515,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 - The Backup and restore panel and the activity log are separate components, so the Admin page code is smaller. Restarting and the helpers for waiting and retrying are shared from `lib/api.js` instead of copied.
 - Form posts (zip and backup downloads) use one parser and one token check for the whole server, and signing someone out or setting their password goes through one helper.
 
-## 2.9.0 (2026-11-09)
+## [2.9.0] - 2026-11-09
 
 ### Added
 - **Restoring a backup can't silently fail any more.** If the swap at startup fails, the Admin page now says why, for example a file held open by antivirus, Explorer, OneDrive or a second AkulavBox. Before, the page just kept saying “Ready to restore”. Everything already moved is put back, so the server runs on its old data, and the next restart tries again.
@@ -526,7 +537,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 - **Chat attachments are only read and deleted inside `storage/chat_temp/`.** The database held an absolute path, which was used as-is. After a restore onto another server those paths were wrong, and a crafted backup could make the server send or delete any file it can reach.
 - **Zip downloads** turn folder names `.` and `..` into `_`, so an archive can't put files outside the folder it is unpacked into.
 
-## 2.8.0 (2026-11-09)
+## [2.8.0] - 2026-11-09
 
 ### Added
 - **XXX section** for adult videos, off by default. Turn it on in Profile → Sections. It works like Videos (Creators, Collections, All videos, link downloads, trim, covers) but keeps everything in its own locked “XXX” folder, with its own downloads list and collections, and never sends anything to Videos or Music. While it’s off, the tab, the folder and its files are hidden from Files, search and Move. Covers can be blurred until you point at them (per device). On phones it’s in the account menu.
@@ -545,18 +556,18 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 - Permanently deleting a file now updates every reference and the quota in one transaction.
 - Trashed files could be renamed, added to playlists or used as song artwork.
 
-## 2.7.6 (2026-11-08)
+## [2.7.6] - 2026-11-08
 
 ### Changed
 - **Tabs in a consistent order.** Videos: Creators, Collections, All videos. Music: Artists, Playlists, All songs. All songs is now a tab instead of a tile among the playlists.
 - **Playlists get artwork automatically.** A playlist without its own artwork shows the artwork of its first song, the way video collections show their first video. Artwork you choose still wins.
 
-## 2.7.5 (2026-11-08)
+## [2.7.5] - 2026-11-08
 
 ### Changed
 - **Music no longer shows the row of tag chips** above song lists, like Videos. Filtering by tag is still in the “All tags” menu.
 
-## 2.7.4 (2026-11-08)
+## [2.7.4] - 2026-11-08
 
 ### Changed
 - **Videos no longer shows the row of tag chips** above the list. Filtering by tag is still in the “All tags” menu and on each video’s tags.
@@ -564,22 +575,22 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Fixed
 - A downloaded tag that already started with “#” showed as “##tag”. New downloads drop the extra “#”.
 
-## 2.7.3 (2026-11-08)
+## [2.7.3] - 2026-11-08
 
 ### Changed
 - **Videos opens on Creators and Music opens on Artists.** Their tab comes first, and Videos → Creators has the Upload and Shuffle buttons and the link box. The full list of videos is now at All videos (`#/videos/all`). Clicking a creator still shows their videos.
 
-## 2.7.2 (2026-11-08)
+## [2.7.2] - 2026-11-08
 
 ### Changed
 - **Playlists are yours alone too.** Downloaded songs, and videos saved as songs, are no longer put into a playlist named after their artist: Music → Artists already groups them. Playlists made this way earlier stay until you delete them. Songs still get their artwork.
 
-## 2.7.1 (2026-11-08)
+## [2.7.1] - 2026-11-08
 
 ### Changed
 - **Collections are yours alone.** Downloaded videos are no longer filed into a collection named after their creator: Videos → Creators already groups them by channel, so Collections only holds the ones you make. Collections made this way earlier stay until you delete them. Downloaded songs still go into their artist’s playlist.
 
-## 2.7.0 (2026-11-08)
+## [2.7.0] - 2026-11-08
 
 ### Changed
 - **Big libraries are much faster.** Videos, Books, Music, Photos and Files now build the first screenful of cards or rows and add more as you scroll, so a section with thousands of items opens, searches, sorts and filters right away. Measured on 3,000 videos: about 0.1 s to show the grid and well under 0.1 s per search keystroke.
@@ -593,7 +604,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Fixed
 - **Downloads now keep all their tags.** Tags were cut to 8 per video, and only the site’s hidden keyword list was read. Now a download also gets the description’s #hashtags (what YouTube shows above the title) and the site’s categories, up to 60 tags. Pasting the link of a video you already have fills in tags it’s missing.
 
-## 2.6.0 (2026-11-08)
+## [2.6.0] - 2026-11-08
 
 ### Changed
 - **Re-pasting a playlist only downloads what’s new.** Videos and songs already in your library (or already in the queue) are skipped the moment the playlist is read, instead of each being looked up on the site first. The playlist line says how many were new, for example “60 items, 2 new, 58 already in your library”.
@@ -604,7 +615,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
   - **Automatic retries:** dropped or stalled connections are retried twice before a download fails.
 - **The downloads list shows the whole queue**, running ones first, with each waiting item’s place in line and a summary such as “3 downloading · 1 shrinking to AV1 · 54 waiting”. Long playlists are no longer cut off at 60.
 
-## 2.5.0 (2026-11-08)
+## [2.5.0] - 2026-11-08
 
 ### New
 - **Music gets the same care as Videos.**
@@ -616,7 +627,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Fixed
 - Some YouTube videos failed with “Requested format is not available”. YouTube now needs a JavaScript runtime to unlock all formats, and AkulavBox gives yt-dlp the Node.js it already runs on. If a video still doesn’t offer the preferred formats, it downloads the best one available instead of failing.
 
-## 2.4.0 (2026-11-08)
+## [2.4.0] - 2026-11-08
 
 ### New
 - **Trim videos.** In a video’s details panel, Trim lets you set a start and an end (type a time like 1:30, or use the current playback time), preview the cut, and either replace the video or save a trimmed copy.
@@ -626,7 +637,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
   - **Save as new:** the copy gets the same details and joins the same collections.
   - Trims run on the server like downloads, so you can close the page while they finish.
 
-## 2.3.0 (2026-11-08)
+## [2.3.0] - 2026-11-08
 
 ### New
 - **Update from GitHub.** Admin → Updates shows the installed version, checks GitHub every few hours (or on “Check now”), and shows what’s new since your version. “Update” downloads and installs it, and it runs after a restart. “Roll back” puts the previous version back. Admins see a banner anywhere in the app when a new version is out.
@@ -635,7 +646,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
   - Updates needing a newer Node.js are refused with a clear message.
   - `UPDATES=off` turns this off; `UPDATE_REPO`, `UPDATE_BRANCH` and `GITHUB_TOKEN` (for a private fork) change where it looks.
 
-## 2.2.0 (2026-11-08)
+## [2.2.0] - 2026-11-08
 
 ### New
 - **Save a video as a song.** From a video’s menu, a selection, or a whole collection. The sound goes to Music with the same title, creator, tags, description and artwork (the video’s cover, or a frame from it), filed into the creator’s playlist. Audio is copied as-is when browsers can play it (no quality loss, smallest file), otherwise it is encoded to AAC.
@@ -655,7 +666,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Development
 - The downloader runs yt-dlp and ffmpeg through one helper, with shared steps for covers, details and filing. `npm run check` (114 checks) now also covers conversions, cookies, the storage check and a full backup restored into a second server with a different key, using a stand-in for ffmpeg (`scripts/test/fake-ffmpeg.js`). The check no longer installs real tools during the test.
 
-## 2.1.0 (2026-11-08)
+## [2.1.0] - 2026-11-08
 
 ### New
 - **Download from a link.** Paste a YouTube, Vimeo, SoundCloud or other link (or a whole playlist or channel) in Videos or Music, or paste it anywhere on those pages. AkulavBox downloads it and fills in the title, creator, date, length, description and cover. Progress shows live, and you can cancel or retry. The same link twice isn’t downloaded again.
@@ -672,7 +683,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Fixed
 - Video counts under a minute showed “0 min”.
 
-## 2.0.1 (2026-11-07)
+## [2.0.1] - 2026-11-07
 
 ### Fixed
 - Profile and Admin pages hugged the left edge on wide screens. They are now centred like the rest of the app.
@@ -681,7 +692,7 @@ AkulavBox becomes the home of four apps that share one account: AkulavBox, **e-M
 ### Development
 - `npm run commit` commits all changes with a message built from the new CHANGELOG.md lines, refuses to commit without one, and tags `v<version>` when the version changes (`--dry-run` to preview, `--push` to push).
 
-## 2.0.0 (2026-11-04)
+## [2.0.0] - 2026-11-04
 
 ### Upgrading from 1.x
 Drop-in. On first start the database is migrated (schema 0 → 6) after a snapshot is saved to `storage/backups/`. Files on disk are unchanged. Existing sign-ins stay valid.

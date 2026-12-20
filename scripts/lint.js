@@ -90,7 +90,7 @@ if (crate !== pkg.version) problems.push(`server/Cargo.toml says ${crate}, packa
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf-8'));
 if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) problems.push(`package-lock.json says ${lock.version}, package.json says ${pkg.version}. Run: npm install --package-lock-only --ignore-scripts`);
 const changelog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf-8');
-const top = /^## (\d+\.\d+\.\d+)/m.exec(changelog)?.[1];
+const top = /^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}/m.exec(changelog)?.[1];
 if (top !== pkg.version) problems.push(`The newest CHANGELOG.md entry is ${top || 'missing'}, but package.json is ${pkg.version}.`);
 
 const files = backend.length + frontend.length + pages.length;

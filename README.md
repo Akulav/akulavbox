@@ -19,9 +19,9 @@ A home for apps that share **one account and one storage space**: Trove (encrypt
 
 [The apps](#-the-apps) · [Features](#-features) · [Getting started](#-getting-started) · [Configuration](#%EF%B8%8F-configuration) · [Upgrading](#-upgrading) · [Backups](#-data-and-backups) · [Docs](#-documentation)
 
-### [⬇ Download the latest release](https://github.com/Akulav/akulavbox/archive/refs/heads/main.zip)
+### [⬇ Download the latest release](https://github.com/Akulav/akulavbox/releases/latest)
 
-<sub>AkulavBox releases straight from `main`. Every version also has a [GitHub Release](https://github.com/Akulav/akulavbox/releases) with its source archives and their SHA-256 checksums.</sub>
+<sub>Every version is a <a href="https://github.com/Akulav/akulavbox/releases">GitHub Release</a> with its source archives (.zip, .tar.gz) and their SHA-256 checksums. Servers can also run straight from <code>main</code>.</sub>
 
 </div>
 
@@ -88,7 +88,7 @@ npm run build     # the release build the check runs
 npm run check     # the end-to-end check, including upgrading a 10.x data folder and backup
 ```
 
-`npm run lint` is the fast part: every page script parses, Trove's and Tick's `index.html` preload every module, the built stylesheets are there, and the version matches across `server/Cargo.toml`, `package.json`, the lockfile and the changelog. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs lint, `cargo fmt`, Clippy, the unit tests and the end-to-end check on Linux and Windows, plus `cargo audit`.
+`npm run lint` is the fast part: every page script parses, Trove's and Tick's `index.html` preload every module, the built stylesheets are there, and the version matches across `server/Cargo.toml`, `package.json`, the lockfile and the changelog. GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the shared version check (`bash .github/scripts/version.sh`), lint, `cargo fmt --check` and `cargo audit`; GitHub never compiles the server, so run Clippy, `npm test` and `npm run check` locally before a release. A pushed `vX.Y.Z` tag publishes a GitHub Release ([docs/RELEASING.md](docs/RELEASING.md)).
 
 The pages need no build step: edit the files and reload. After changing Tailwind classes, run `npm run build-css` (it needs the [standalone Tailwind CLI](https://github.com/tailwindlabs/tailwindcss/releases) on `PATH` or in `tools/`) and commit the new `tailwind.css`.
 
@@ -218,6 +218,7 @@ You can also stop the server and copy the data folder **together with your `MAST
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the server, the apps, storage, encryption and the frontends fit together
 - [docs/API.md](docs/API.md): the full HTTP API reference, every route with its input, answer and errors, including native-app sign-in and sync, Tick and the AI connector
+- [docs/RELEASING.md](docs/RELEASING.md): versions, the changelog, and how a tag becomes a GitHub Release with checksums
 - [CLAUDE.md](CLAUDE.md): conventions for working on the code
 - [CHANGELOG.md](CHANGELOG.md): release notes
 
