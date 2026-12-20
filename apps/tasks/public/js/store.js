@@ -21,11 +21,18 @@ export const store = reactive({
   quickFocus: 0, // bumped to focus the quick-add box
 });
 
-// the date moves on at midnight even if the page stays open
-setInterval(() => {
+// the date moves on at midnight even if the page stays open: one timer to the next midnight (not one a
+// minute), checked again when the tab comes back, since a sleeping computer delays timers
+const rollDate = () => {
   const t = todayISO();
   if (t !== store.today) store.today = t;
-}, 60_000);
+};
+(function atMidnight() {
+  const next = new Date();
+  next.setHours(24, 0, 5, 0);
+  setTimeout(() => { rollDate(); atMidnight(); }, next - Date.now());
+})();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) rollDate(); });
 
 /* ───────────── toasts ───────────── */
 export function toast(message, { error = false, action = null, ms = error ? 6000 : 4500 } = {}) {

@@ -26,6 +26,10 @@ pub struct Inner {
     pub idle: Arc<Idle>,
     pub via: Via,
     pub touches: crate::connector::tokens::Touches,
+    /// When each native-app device was last marked as used.
+    pub devices: crate::account::devices::Seen,
+    /// Rung whenever Trove's files or folders, the download queue or Tick change: wakes long polls.
+    pub bell: Arc<crate::trove::sync::Bell>,
     pub jobs: crate::trove::Jobs,
     pub login_limits: crate::limits::Limits,
     /// The finished router, for the AI connector's in-process calls into the apps' own routes.
@@ -51,6 +55,8 @@ impl AppState {
             idle: Idle::new(),
             via: Via::default(),
             touches: crate::connector::tokens::Touches::default(),
+            devices: crate::account::devices::Seen::default(),
+            bell: Arc::new(crate::trove::sync::Bell::default()),
             jobs,
             login_limits: crate::limits::Limits::default(),
             router: OnceLock::new(),

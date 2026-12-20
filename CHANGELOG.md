@@ -2,6 +2,29 @@
 
 All notable changes to AkulavBox. Versions follow [semantic versioning](https://semver.org/). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## 11.1.0 (2026-12-20)
+
+An API for a native (iPhone) app, faster thumbnails and pages, link downloads that resume, security fixes, and a full API reference.
+
+### Added
+- **APIs for native apps.** `GET /api/server` (also `/.well-known/akulavbox`) tells an app it found an AkulavBox, which API version it speaks and what it can do. **Device sign-ins**: `POST /api/auth/token` signs a phone in with the username and password and returns an hour-long access token and a 90-day refresh token; `POST /api/auth/refresh` replaces both (a refresh token used twice signs the device out, since it must have been copied); `POST /api/auth/revoke` signs out. Your devices are listed in `GET /api/devices` and can be renamed or signed out one by one (`PATCH`/`DELETE /api/devices/:id`), and the AI connector has a new `akulavbox_devices` tool. "Sign out everywhere", a password change and an admin's sign-out end device sign-ins too.
+- **Sync.** `GET /api/sync/changes?cursor=` lists what changed in your files and folders since the last call (with deletions), so an app keeps a copy without listing every folder again. `GET /api/sync/status?wait=30` answers as soon as something changes (a file, a download finishing, a task), so an app stays current without polling.
+- **Resumable raw uploads** for background uploads: `PUT /api/files/upload/:id?offset=&name=` takes a file or a piece of it as the raw body, and `GET /api/files/upload/:id` says how much arrived. `GET /api/files/:id` returns one file's details.
+- Every GitHub Release now has a `SHA256SUMS.txt` with the checksums of its source archives.
+- `docs/API.md` is now a full reference: every route, with who may call it, its input, answer and errors, and how and why it works.
+
+### Changed
+- **Interrupted link downloads resume** where they stopped (after a restart or a network drop) instead of starting over: yt-dlp keeps its partial files.
+- **Thumbnails are made about 1.8× faster and are 40% smaller** (77 → 42 ms for a 12-megapixel photo, 193 → 116 KB), with SIMD resizing (`fast_image_resize`) and a faster JPEG encoder (`jpeg-encoder`).
+- **The server spends about 40% less CPU serving pages and their files** (about 880 → 520 ms over 100 rounds of `npm run bench`; time and memory unchanged): files already in memory are answered without a trip to the blocking pool, and pages are no longer copied for every request.
+- Tick checks for a new day at midnight and when you come back to the tab, instead of once a minute.
+
+### Fixed
+- **Security:** link downloads refused private IPv4 addresses, but not some written inside IPv6 (`::a.b.c.d`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`) or the old site-local `fec0::/10` range; they are refused now.
+- An upload whose connection dropped lost what had arrived; it is kept, so the upload goes on from there.
+- Tick read its page from disk on the server's request workers, which could hold up other requests on a slow disk.
+- A trim with an endless end time was accepted.
+
 ## 11.0.4 (2026-12-17)
 
 ### Changed

@@ -83,6 +83,7 @@ pub async fn delete_user(State(state): State<AppState>, ctx: Ctx, Admin(a): Admi
         .tx(move |c| {
             let Some(name) = scalar::<String>(c, "SELECT username FROM users WHERE id = ?", [&i])? else { return Err(not_found()) };
             activity::forget_user(c, &i)?;
+            super::devices::forget(c, &i)?;
             c.execute("DELETE FROM users WHERE id = ?", [&i])?;
             Ok(name)
         })

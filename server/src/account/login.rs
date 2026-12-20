@@ -45,7 +45,8 @@ fn find_user(c: &rusqlite::Connection, username: &str) -> rusqlite::Result<Optio
     Ok(if loose.len() == 1 { loose.pop() } else { None })
 }
 
-pub async fn login(State(state): State<AppState>, ctx: Ctx, headers: HeaderMap, body: JsonBody) -> AppResult<Response> {
+/// The username and password of a sign-in body, trimmed and capped.
+pub fn credentials(body: &JsonBody) -> AppResult<(String, String)> {
     let username = crate::js::string(body.get("username").filter(|v| crate::js::truthy(Some(v)))).trim().to_owned();
     let password = crate::js::string(body.get("password").filter(|v| crate::js::truthy(Some(v))));
     if username.is_empty() || password.is_empty() {
@@ -54,6 +55,13 @@ pub async fn login(State(state): State<AppState>, ctx: Ctx, headers: HeaderMap, 
     if username.encode_utf16().count() > USERNAME_MAX || password.encode_utf16().count() > PASSWORD_MAX {
         return Err(AppError::unauthorized("Invalid credentials"));
     }
+    Ok((username, password))
+}
+
+/// Check a username and password: rate limited per address and per name, the same time for a name
+/// that doesn't exist, failures and successes in the activity log (`agent`: the browser or device).
+pub async fn sign_in(state: &AppState, ctx: &Ctx, username: &str, password: &str, agent: Option<String>) -> AppResult<Account> {
+    let (username, password) = (username.to_owned(), password.to_owned());
     let ip_key = format!("ip:{}", ctx.ip);
     let user_key = format!("user:{}", username.to_lowercase());
     let limits = &state.login_limits;
@@ -103,7 +111,6 @@ pub async fn login(State(state): State<AppState>, ctx: Ctx, headers: HeaderMap, 
     }
     let Some(user) = user else { return Err(AppError::unauthorized("Invalid credentials")) };
     limits.clear(&user_key);
-    let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(|s| crate::util::take_chars(s, 200));
     let (who, id) = (ctx.who(&user), user.id.clone());
     state
         .db
@@ -113,6 +120,13 @@ pub async fn login(State(state): State<AppState>, ctx: Ctx, headers: HeaderMap, 
             Ok(())
         })
         .await?;
+    Ok(user)
+}
+
+pub async fn login(State(state): State<AppState>, ctx: Ctx, headers: HeaderMap, body: JsonBody) -> AppResult<Response> {
+    let (username, password) = credentials(&body)?;
+    let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(|s| crate::util::take_chars(s, 200));
+    let user = sign_in(&state, &ctx, &username, &password, agent).await?;
 
     // older accounts may still have a password shorter than today's minimum: nudge them to change it
     let lower = password.to_lowercase();

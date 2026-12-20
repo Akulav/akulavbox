@@ -309,7 +309,24 @@ fn account_tools() -> Vec<Tool> {
             required: &[],
             run: |ctx, a| Box::pin(changes(ctx, a)),
         },
+        Tool {
+            name: "akulavbox_devices",
+            app: None,
+            write: false,
+            destructive: false,
+            title: "Signed-in devices",
+            description: "The phones and other devices signed in to the account with a native app (the iPhone app): name, platform, app version, when and from which address each was last used. Browser sessions aren’t listed. Use it to spot a device the person doesn’t recognise; signing one out is done in the app or at /profile.",
+            input: || json!({}),
+            required: &[],
+            run: |ctx, _| Box::pin(devices(ctx)),
+        },
     ]
+}
+
+async fn devices(ctx: Ctx) -> ToolResult {
+    let id = ctx.user.id.clone();
+    let list = ctx.state.db.call(move |c| Ok(crate::account::devices::of_user(c, &id)?)).await?;
+    Ok(json!({ "devices": list }))
 }
 
 async fn account(ctx: Ctx) -> ToolResult {

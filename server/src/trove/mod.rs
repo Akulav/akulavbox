@@ -19,6 +19,7 @@ pub mod mime;
 pub mod routes;
 pub mod serve;
 pub mod storage;
+pub mod sync;
 pub mod thumbs;
 pub mod tools;
 pub mod trash;
@@ -56,6 +57,8 @@ const FORGET: &[&str] = &[
     "DELETE FROM downloads WHERE owner_id = ?",
     "DELETE FROM files WHERE owner_id = ?",
     "DELETE FROM folders WHERE owner_id = ?",
+    // last: deleting the rows above left tombstones
+    "DELETE FROM sync_log WHERE owner_id = ?",
 ];
 
 /// Everything of an account: rows, stored files, thumbnails, saved cookies.

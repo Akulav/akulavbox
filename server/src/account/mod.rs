@@ -2,8 +2,10 @@
 //! profile, AI connectors), the account's own routes and the Admin console's.
 
 pub mod admin;
+pub mod devices;
 pub mod hub;
 pub mod login;
+pub mod server;
 pub mod user;
 
 use axum::Router;
@@ -39,6 +41,14 @@ pub fn router() -> Router<AppState> {
         .route("/api/session/avatar", get(hub::avatar))
         .route("/api/logout", post(hub::logout))
         .route("/api/apps", get(hub::apps))
+        // native apps: what this server is, device sign-ins
+        .route("/api/server", get(server::info))
+        .route("/.well-known/akulavbox", get(server::info))
+        .route("/api/auth/token", post(devices::sign_in))
+        .route("/api/auth/refresh", post(devices::refresh))
+        .route("/api/auth/revoke", post(devices::revoke))
+        .route("/api/devices", get(devices::list))
+        .route("/api/devices/{id}", patch(devices::rename).delete(devices::remove))
         // the account
         .route("/api/user/profile", get(user::profile).patch(user::set_profile))
         .route("/api/user/settings", patch(user::settings))

@@ -454,7 +454,9 @@ pub async fn upload(
     let mut fields = ChunkFields { total_chunks: 1, ..Default::default() };
     while let Some(mut field) = form.next_field().await.map_err(|e| AppError::bad(e.body_text()))? {
         if field.file_name().is_some() {
-            let result = receive_chunk(&state, &u, &headers, fields, &mut field).await;
+            let filename = field.file_name().map(str::to_owned);
+            let given_mime = field.content_type().map(str::to_owned);
+            let result = receive_chunk(&state, &u, &headers, fields, filename, given_mime, Source::Field(&mut field)).await;
             if result.is_err() {
                 let left = drain(&mut field, DRAIN_MAX).await;
                 drop(field);
@@ -469,6 +471,72 @@ pub async fn upload(
         fields.set(&name, value);
     }
     Err(AppError::bad("No file uploaded"))
+}
+
+/// GET /api/files/upload/:upload_id: how much of an interrupted upload the server has, so an app goes on
+/// from there (`received`; 0 when it must start over).
+pub async fn upload_status(State(state): State<AppState>, User(u): User, Path(upload): Path<String>) -> AppResult<Json<Value>> {
+    if !UPLOAD_ID.is_match(&upload) {
+        return Err(AppError::bad("Missing or invalid upload id"));
+    }
+    let (part, meta) = part_paths(&state, &u.id, &upload);
+    let size = std::fs::metadata(&part).map_or(0, |m| m.len());
+    // without the sidecar only a fresh start works (the IV of the first bytes is gone)
+    let received = if size > 0 && meta.exists() { size } else { 0 };
+    Ok(Json(json!({ "upload_id": upload, "received": received })))
+}
+
+/// PUT /api/files/upload/:upload_id?offset=&total_size=&name=&folder_id=&last=1: a chunk of a file as the
+/// raw request body, for native apps (a background upload sends a file as it is, no multipart). The
+/// same rules as the page's chunks: chunks in order from `offset` (what `GET` says arrived), the one
+/// with `last=1` moves the file into place.
+pub async fn upload_raw(
+    State(state): State<AppState>,
+    User(u): User,
+    Path(upload): Path<String>,
+    q: Query,
+    headers: HeaderMap,
+    body: axum::body::Body,
+) -> AppResult<Json<Value>> {
+    let offset = q.get("offset").map_or(Some(0), |v| v.parse::<u64>().ok()).ok_or_else(|| AppError::bad("Bad offset"))?;
+    // without an offset the body is the whole file; with one, `last=1` marks the final chunk
+    let last = q.get("last").map_or(q.get("offset").is_none(), |v| matches!(v, "1" | "true"));
+    // one piece when the whole file comes at once; else the IV is kept for the chunks after the first
+    let (total_chunks, chunk_index) = if last && offset == 0 { (1, 0) } else { (2, i64::from(last)) };
+    let fields = ChunkFields {
+        upload_id: upload,
+        chunk_index,
+        total_chunks,
+        total_size: q.get("total_size").and_then(|v| v.parse().ok()),
+        folder_id: q.get("folder_id").map(str::to_owned).filter(|v| v != "null"),
+        offset: Some(offset),
+    };
+    let name = q.get("name").map(str::to_owned).ok_or_else(|| AppError::bad("Give the file a name (?name=)."))?;
+    let ctype = headers.get(axum::http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let given = q.get("type").map(str::to_owned).or(ctype).filter(|t| !t.starts_with("application/octet-stream"));
+    receive_chunk(&state, &u, &headers, fields, Some(name), given, Source::Body(body.into_data_stream())).await
+}
+
+/// GET /api/files/:id: one of my files with its details (a deep link, or one the app was told changed).
+pub async fn file_info(State(state): State<AppState>, User(u): User, Path(id): Path<String>) -> AppResult<Json<Value>> {
+    let file = state
+        .db
+        .call(move |c| {
+            let f = one(
+                c,
+                "SELECT f.id, f.folder_id, f.filename, f.size_bytes, f.mime_type, f.is_encrypted, f.public_hash, f.created_at, f.trashed_at,
+                        m.title, m.width, m.height, m.duration, d.system_key AS folder_key
+                 FROM files f LEFT JOIN media_meta m ON m.file_id = f.id LEFT JOIN folders d ON d.id = f.folder_id
+                 WHERE f.id = ? AND f.owner_id = ?",
+                [&id, &u.id],
+            )?;
+            let hidden = library::hidden_keys(c, &u.id);
+            // a file of the turned-off XXX section doesn't exist here either
+            Ok(f.filter(|f| !f["folder_key"].as_str().is_some_and(|k| library::system(k).is_some_and(|s| s.opt_in) && hidden.contains(&k))))
+        })
+        .await?
+        .ok_or_else(|| AppError::not_found("File not found"))?;
+    Ok(Json(json!({ "file": file })))
 }
 
 /// The most of a refused upload that is read and thrown away: a few of Trove's 16 MB chunks.
@@ -496,20 +564,43 @@ async fn drain_rest(form: &mut Multipart, mut budget: usize) {
     }
 }
 
+/// Where a chunk's bytes come from: a multipart field (the page) or a raw request body (native apps).
+enum Source<'a, 'b> {
+    Field(&'b mut Field<'a>),
+    Body(axum::body::BodyDataStream),
+}
+
+impl Source<'_, '_> {
+    async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, String> {
+        match self {
+            Source::Field(f) => f.chunk().await.map_err(|e| e.body_text()),
+            Source::Body(b) => futures_util::StreamExt::next(b).await.transpose().map_err(|e| e.to_string()),
+        }
+    }
+}
+
+/// The temporary file of an upload and its sidecar (the IV, for the chunks after the first).
+fn part_paths(state: &AppState, user_id: &str, upload_id: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let part = state.cfg.temp_dir.join(format!("{user_id}-{upload_id}.part"));
+    let meta = part.with_extension("part.json");
+    (part, meta)
+}
+
 /// One chunk of an upload: written at its offset; the last one moves the file into place.
 async fn receive_chunk(
     state: &AppState,
     u: &crate::auth::Account,
     headers: &HeaderMap,
     fields: ChunkFields,
-    field: &mut Field<'_>,
+    filename: Option<String>,
+    given_mime: Option<String>,
+    mut src: Source<'_, '_>,
 ) -> AppResult<Json<Value>> {
     // upload_id is used to build a path on disk, so it must be strictly validated
     if !UPLOAD_ID.is_match(&fields.upload_id) {
         return Err(AppError::bad("Missing or invalid upload id"));
     }
-    let filename = Some(mime::clean_name(field.file_name().unwrap_or(""))).filter(|n| !n.is_empty()).unwrap_or_else(|| "untitled".into());
-    let given_mime = field.content_type().map(str::to_owned);
+    let filename = Some(mime::clean_name(filename.as_deref().unwrap_or(""))).filter(|n| !n.is_empty()).unwrap_or_else(|| "untitled".into());
     let (uid, folder) = (u.id.clone(), fields.folder_id.clone());
     let (fname, gm) = (filename.clone(), given_mime.clone());
     let (key, left) = state
@@ -530,8 +621,7 @@ async fn receive_chunk(
         })
         .await?;
 
-    let part_path = state.cfg.temp_dir.join(format!("{}-{}.part", u.id, fields.upload_id));
-    let meta_path = part_path.with_extension("part.json");
+    let (part_path, meta_path) = part_paths(state, &u.id, &fields.upload_id);
     let current = std::fs::metadata(&part_path).map_or(0, |m| m.len());
     let Some(offset) = fields.offset.filter(|o| *o <= current) else {
         return Err(AppError::conflict("Upload chunk out of order, restart the upload"));
@@ -569,6 +659,7 @@ async fn receive_chunk(
     };
 
     // write this chunk (a retried chunk overwrites its own bytes instead of being appended twice)
+    let mut cut_off = false;
     let written: AppResult<()> = async {
         // tokio's file: a slow disk must not hold up one of the (few) workers that answer requests
         let mut out = tokio::fs::OpenOptions::new().create(true).write(true).truncate(offset == 0).open(&part_path).await?;
@@ -579,7 +670,17 @@ async fn receive_chunk(
         let mut cipher = crypto::ctr_at(&state.cfg.key(), &crypto::iv_from_hex(&iv_hex), offset);
         let limit = left.saturating_sub(offset);
         let mut got = 0u64;
-        while let Some(chunk) = field.chunk().await.map_err(|e| AppError::bad(e.body_text()))? {
+        loop {
+            let chunk = match src.chunk().await {
+                Ok(Some(c)) => c,
+                Ok(None) => break,
+                Err(e) => {
+                    // the connection dropped: what arrived is kept, so the upload can go on from there
+                    out.flush().await?;
+                    cut_off = true;
+                    return Err(AppError::bad(e));
+                }
+            };
             got += chunk.len() as u64;
             if got > limit {
                 return Err(AppError::bad("Storage quota exceeded").with("code", "QUOTA".into()));
@@ -593,7 +694,14 @@ async fn receive_chunk(
     }
     .await;
     if let Err(e) = written {
-        cleanup();
+        if cut_off {
+            // a file meant to go in one piece kept no IV: write it, or the rest could never follow
+            if !meta_path.exists() {
+                let _ = std::fs::write(&meta_path, json!({ "iv": iv_hex }).to_string());
+            }
+        } else {
+            cleanup();
+        }
         return Err(e);
     }
     if fields.chunk_index < fields.total_chunks.saturating_sub(1) {

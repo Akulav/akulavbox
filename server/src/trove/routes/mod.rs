@@ -17,7 +17,7 @@ use crate::state::AppState;
 use albums::Table;
 
 /// 50 GB a file, the most a single upload request may carry.
-const UPLOAD_MAX: usize = 50 * 1024 * 1024 * 1024;
+pub const UPLOAD_MAX: usize = 50 * 1024 * 1024 * 1024;
 
 /// Title, notes and favourite routes, the same for photo collections and albums.
 fn titled(table: Table) -> Router<AppState> {
@@ -59,8 +59,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/directory/{folder}", get(files::directory))
         .route("/api/search", get(files::search))
         .route("/api/files/upload", post(files::upload).layer(DefaultBodyLimit::max(UPLOAD_MAX)))
+        .route("/api/files/upload/{upload}", get(files::upload_status).put(files::upload_raw).layer(DefaultBodyLimit::max(UPLOAD_MAX)))
         .route("/api/files/dims", post(media::dims))
-        .route("/api/files/{id}", delete(files::delete_file))
+        .route("/api/files/{id}", get(files::file_info).delete(files::delete_file))
         .route("/api/files/{id}/move", patch(files::move_file_route))
         .route("/api/files/{id}/name", patch(files::rename_file))
         .route("/api/files/{id}/share", patch(files::share))
@@ -72,6 +73,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/items/trash", post(files::trash_items))
         .route("/api/zip", post(albums::selection_zip))
         .route("/shared/{hash}", get(media::shared))
+        // native apps: changes since a cursor, and a status that can wait for one
+        .route("/api/sync/changes", get(crate::trove::sync::changes))
+        .route("/api/sync/status", get(crate::trove::sync::status))
         // the trash
         .route("/api/trash", get(media::trash_list).delete(media::trash_empty))
         .route("/api/trash/restore", post(media::trash_restore))

@@ -36,6 +36,7 @@ pub const STEPS: &[Step] = &[
     Step { name: "change log: what an AI connector did", up: activity_via },
     Step { name: "every account can use every app", up: drop_user_apps },
     Step { name: "e-Management and Purse removed", up: retire_documents_budget },
+    Step { name: "device sign-ins for native apps (rotating refresh tokens)", up: device_sessions },
 ];
 
 pub fn latest() -> i64 {
@@ -455,6 +456,34 @@ fn retire_documents_budget(db: &Connection) -> rusqlite::Result<()> {
     // the log recorded of them goes too; the connectors' scopes for them are dropped as they are read.
     db.execute_batch(
         r"DELETE FROM activity WHERE action IN ('change.documents', 'change.budget', 'connector.documents', 'connector.budget');",
+    )
+}
+
+fn device_sessions(db: &Connection) -> rusqlite::Result<()> {
+    // A native app (the iPhone app) signs in once per device: a short-lived access token and a refresh
+    // token, both random and stored only as SHA-256. `token_version` is the account's at sign-in, so
+    // "sign out everywhere" and a password change end device sign-ins too. Times are Unix milliseconds.
+    db.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS device_sessions (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          platform TEXT,
+          app_version TEXT,
+          access_hash TEXT UNIQUE,
+          access_expires_at INTEGER,
+          refresh_hash TEXT UNIQUE NOT NULL,
+          prev_refresh_hash TEXT,
+          refresh_expires_at INTEGER NOT NULL,
+          token_version INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          last_used_at TEXT,
+          last_ip TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_device_sessions_user ON device_sessions(user_id);
+        CREATE INDEX IF NOT EXISTS idx_device_sessions_prev ON device_sessions(prev_refresh_hash);
+        ",
     )
 }
 

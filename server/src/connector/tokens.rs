@@ -26,7 +26,7 @@ pub fn sha(s: &str) -> String {
     crate::util::sha256_hex(s)
 }
 
-fn new_secret(prefix: &str) -> String {
+pub fn new_secret(prefix: &str) -> String {
     format!("{prefix}{}", crate::util::b64url(&crate::util::random_bytes::<32>()))
 }
 

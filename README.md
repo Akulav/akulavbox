@@ -21,7 +21,7 @@ A home for apps that share **one account and one storage space**: Trove (encrypt
 
 ### [⬇ Download the latest release](https://github.com/Akulav/akulavbox/archive/refs/heads/main.zip)
 
-<sub>AkulavBox releases straight from `main`.</sub>
+<sub>AkulavBox releases straight from `main`. Every version also has a [GitHub Release](https://github.com/Akulav/akulavbox/releases) with its source archives and their SHA-256 checksums.</sub>
 
 </div>
 
@@ -53,11 +53,12 @@ AkulavBox is the account and the server, the way a Google account holds Gmail an
 | **Encryption at rest** | AES-256-CTR. Each chunk is encrypted as it arrives, and range requests (video seeking) decrypt from any offset |
 | **Photos** | Collections and albums, justified "natural shape" grids, slideshow, thumbnails made on the server (the browser makes them for formats the server can't read) |
 | **Music** | Library, playlists you can reorder by dragging, an Artists view, tag filters, trimming, favorites, artwork, shuffle everywhere, multi-select (shift-click ranges) to play, file, remove or delete songs, a player that keeps playing while you browse, and media-key support |
-| **Download from a link** | Paste a YouTube, Vimeo, SoundCloud or other link (playlists and channels too). Title, creator, date, cover and length are filled in, and video is kept as space-efficient AV1, encoded on the GPU when it can (NVIDIA, Intel, AMD). Age-restricted videos work with your saved sign-in cookies. yt-dlp and ffmpeg install themselves |
+| **Download from a link** | Paste a YouTube, Vimeo, SoundCloud or other link (playlists and channels too); an interrupted download picks up where it stopped. Title, creator, date, cover and length are filled in, and video is kept as space-efficient AV1, encoded on the GPU when it can (NVIDIA, Intel, AMD). Age-restricted videos work with your saved sign-in cookies. yt-dlp and ffmpeg install themselves |
 | **Videos and books** | Video collections with play-all and shuffle, a Creators view, **save any video as a song**, **trim** (fast lossless or frame-exact), covers generated automatically, participants, tags, series, and ratings. The EPUB reader remembers your page |
 | **To-dos** (Tick) | Lists, tags, checklists, priorities, due dates and times, repeats, a quick-add line that understands "call mum tomorrow at 5pm #family !high every week", what you finished kept in sight in the board's Done column |
 | **AI connector** | An MCP server at `/mcp` with tools for every app (read, and with permission write), OAuth 2.1 with PKCE so Claude connects with just the address, revocable per-app tokens, and the same tools over plain HTTP |
 | **Accounts** | The Admin console: one storage space per account for every app, roles, password resets and "sign out everywhere" |
+| **For native apps** | An API ready for a phone app: server discovery (`/api/server`), device sign-ins with rotating refresh tokens that you can list and sign out one by one, a changes feed to keep a copy of your files in step, a status call that waits for changes (no polling), resumable raw uploads, ranges and thumbnails |
 | **Backup and upkeep** | **Full backup and restore** of every account, password, file and app in one passphrase-protected file (restores onto a new server, even with a different key), **scheduled backups**, an **activity log**, and a **storage check** |
 | **Security** | Revocable sessions, sign-in rate limiting, timing-safe login, tokens kept out of logs and `Referer` headers, a sandbox for uploaded HTML and SVG, a strict Content-Security-Policy on every page (scripts only from the server, inline ones by hash), HSTS over HTTPS, and CSRF protection in every app |
 | **Polish** | One dark theme across every app, keyboard shortcuts (press `?` in Trove), installable as an app, offline and update banners |
@@ -210,13 +211,13 @@ You can also stop the server and copy the data folder **together with your `MAST
 
 ## 🛠️ Tech stack
 
-- **Server:** one Rust program (`server/`): [axum](https://github.com/tokio-rs/axum) on [tokio](https://tokio.rs/), SQLite through [rusqlite](https://github.com/rusqlite/rusqlite), [RustCrypto](https://github.com/RustCrypto) for AES, scrypt and HMAC, and the [image](https://github.com/image-rs/image) crate for thumbnails. No `unsafe` code of its own (`forbid(unsafe_code)`)
+- **Server:** one Rust program (`server/`): [axum](https://github.com/tokio-rs/axum) on [tokio](https://tokio.rs/), SQLite through [rusqlite](https://github.com/rusqlite/rusqlite), [RustCrypto](https://github.com/RustCrypto) for AES, scrypt and HMAC, and [image](https://github.com/image-rs/image), [fast_image_resize](https://github.com/Cykooz/fast_image_resize) and [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) for thumbnails. No `unsafe` code of its own (`forbid(unsafe_code)`)
 - **Pages:** Trove and Tick are Vue 3 (served locally) with Tailwind built ahead of time, plain ES modules with no build step; the launcher, sign-in page and Admin console are plain JavaScript
 
 ## 📚 Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the server, the apps, storage, encryption and the frontends fit together
-- [docs/API.md](docs/API.md): HTTP API reference, including the AI connector
+- [docs/API.md](docs/API.md): the full HTTP API reference, every route with its input, answer and errors, including native-app sign-in and sync, Tick and the AI connector
 - [CLAUDE.md](CLAUDE.md): conventions for working on the code
 - [CHANGELOG.md](CHANGELOG.md): release notes
 

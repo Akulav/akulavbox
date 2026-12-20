@@ -54,6 +54,20 @@ fn page_csp(html: &str) -> String {
     .join("; ")
 }
 
+/// The page's CSP, kept for as long as the page (its ETag) stays the same: every response carries it.
+fn csp_of(p: &crate::assets::Page) -> String {
+    static LAST: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match &*last {
+        Some((etag, csp)) if *etag == p.etag => csp.clone(),
+        _ => {
+            let csp = page_csp(&p.html);
+            *last = Some((p.etag.clone(), csp.clone()));
+            csp
+        }
+    }
+}
+
 fn index_file(state: &AppState) -> std::path::PathBuf {
     state.cfg.web("apps/tasks/public/index.html")
 }
@@ -83,7 +97,10 @@ async fn scope(State(state): State<AppState>, ctx: Ctx, mut req: Request, next: 
     if is_api && res.status().is_server_error() {
         res = crate::http::json_status(res.status(), json!({ "error": "Something went wrong on our side" }));
     }
-    let csp = state.assets.page(&index_file(&state)).map(|p| page_csp(&p.html)).unwrap_or_default();
+    let csp = match state.assets.page_async(index_file(&state)).await {
+        Ok(p) => csp_of(&p),
+        Err(_) => String::new(),
+    };
     let h = res.headers_mut();
     if let Ok(v) = HeaderValue::from_str(&csp) {
         h.insert(header::CONTENT_SECURITY_POLICY, v);
@@ -141,7 +158,7 @@ async fn page(State(state): State<AppState>, headers: HeaderMap, req: Request) -
         let next = req.uri().path_and_query().map_or("/tasks/", |p| p.as_str()).to_owned();
         return crate::http::found(&crate::session::login_url(Some(&next)));
     }
-    match state.assets.page(&index_file(&state)) {
+    match state.assets.page_async(index_file(&state)).await {
         Ok(p) => crate::assets::page_response(&headers, &p, None),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }

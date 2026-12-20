@@ -26,7 +26,24 @@ pub fn is_private_ip(ip: IpAddr) -> bool {
                 return is_private_ip(IpAddr::V4(v4));
             }
             let s = v6.segments();
-            v6.is_unspecified() || v6.is_loopback() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xff00) == 0xff00
+            let embedded = |hi: u16, lo: u16| IpAddr::V4(std::net::Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo)));
+            // an IPv4 address inside IPv6 reaches that IPv4 address: IPv4-compatible (::a.b.c.d),
+            // NAT64 (64:ff9b::/96) and 6to4 (2002::/16)
+            let compatible = s[..6] == [0; 6] && !v6.is_unspecified() && !v6.is_loopback();
+            let inner = if compatible || s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                Some(embedded(s[6], s[7]))
+            } else if s[0] == 0x2002 {
+                Some(embedded(s[1], s[2]))
+            } else {
+                None
+            };
+            v6.is_unspecified()
+                || v6.is_loopback()
+                || inner.is_some_and(is_private_ip)
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xffc0) == 0xfec0
+                || (s[0] & 0xff00) == 0xff00
         }
     }
 }
@@ -81,6 +98,13 @@ mod tests {
         assert!(check_url("file:///etc/passwd").is_some());
         assert!(check_url("http://127.0.0.1:3000/").is_some());
         assert!(check_url("http://[::ffff:10.0.0.1]/").is_some());
+        // IPv4 inside IPv6: compatible, NAT64, 6to4, and the old site-local range
+        assert!(check_url("http://[::127.0.0.1]/").is_some());
+        assert!(check_url("http://[64:ff9b::a00:1]/").is_some());
+        assert!(check_url("http://[2002:c0a8:101::1]/").is_some());
+        assert!(check_url("http://[fec0::1]/").is_some());
+        assert!(check_url("http://[2002:808:808::1]/").is_none());
+        assert!(check_url("http://[2606:4700::1111]/").is_none());
         assert!(check_url("http://router.lan/").is_some());
         assert!(check_url("http://8.8.8.8/").is_none());
         assert!(check_url("not a link").is_some());

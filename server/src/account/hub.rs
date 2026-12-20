@@ -22,12 +22,14 @@ use crate::state::AppState;
 
 /// A page of the hub (or Trove's), versioned and with its CSP.
 pub async fn page(state: &AppState, headers: &HeaderMap, rel: &str) -> Response {
-    let assets = std::sync::Arc::clone(&state.assets);
     let file = state.cfg.web(rel);
-    let headers = headers.clone();
-    tokio::task::spawn_blocking(move || assets.send_page(&headers, &file))
-        .await
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    match state.assets.page_async(file.clone()).await {
+        Ok(p) => crate::assets::page_response(headers, &p, Some(&p.csp)),
+        Err(e) => {
+            tracing::error!("page {} unreadable: {e}", file.display());
+            StatusCode::NOT_FOUND.into_response()
+        }
+    }
 }
 
 macro_rules! page_route {
@@ -130,8 +132,10 @@ pub async fn catalog() -> Response {
 
 /// Bearer token (the page's) → the same token in the cookie Tick reads. The launcher calls it on every
 /// load, so sessions carry over.
-pub async fn session_cookie(State(state): State<AppState>, ctx: Ctx, _u: User) -> Response {
+pub async fn session_cookie(State(state): State<AppState>, ctx: Ctx, User(u): User) -> Response {
     let token = ctx.token.clone().unwrap_or_default();
+    // a native app's device token is no JWT: its web views (Tick) get a session token of their own
+    let token = if token.starts_with(super::devices::ACCESS_PREFIX) { state.sign(&u) } else { token };
     json_with_cookies(json!({ "success": true }), [session::cookie_for(&ctx, &state.cfg.jwt_secret, &token)])
 }
 

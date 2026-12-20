@@ -139,6 +139,8 @@ pub fn move_in(c: &Connection, backups_dir: &Path) -> anyhow::Result<()> {
     } else {
         None
     };
+    // the changes log describes the tables being replaced: it starts over (a new epoch)
+    crate::trove::sync::reset(c)?;
     without_foreign_keys(c, || {
         copy_to_trove(c, &tables).map_err(|e| anyhow::anyhow!("Moving Trove’s tables into trove.db failed (nothing was changed): {e}"))?;
         in_transaction(c, || {
@@ -168,7 +170,7 @@ pub fn merge_for_backup(live: &Connection, snap_path: &Path) -> anyhow::Result<(
         s.execute_batch(&format!("ATTACH DATABASE {} AS t", quote_path(&tmp)))?;
         let objs: Vec<(String, String, String)> = {
             let mut st = s.prepare(
-                "SELECT type, name, sql FROM t.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND tbl_name != 'usage'",
+                "SELECT type, name, sql FROM t.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND tbl_name NOT IN ('usage', 'sync_log', 'sync_meta')",
             )?;
             let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             rows.collect::<rusqlite::Result<_>>()?

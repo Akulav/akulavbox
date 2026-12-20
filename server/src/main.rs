@@ -94,6 +94,7 @@ async fn run(cfg: Config) -> anyhow::Result<()> {
     let tasks = Db::new(tasks::db::open(&tasks::db::path(&cfg), true)?);
     db.call(|c| trove::library::migrate_layout(c)).await?;
     let state = AppState::new(cfg, db, tasks);
+    trove::sync::listen(&state);
     account::admin::mark_started();
     if let Some(r) = backup::restore::RESTORED.get() {
         let detail = format!(
@@ -195,6 +196,8 @@ fn background(state: &AppState) {
                 .db
                 .call(move |c| {
                     connector::tokens::sweep(c)?;
+                    account::devices::sweep(c)?;
+                    trove::sync::prune(c)?;
                     // abandoned chunked uploads and backup uploads (older than a day)
                     trove::routes::files::clean_temp(&cfg.temp_dir);
                     trove::trash::purge_expired(&cfg, c)?;

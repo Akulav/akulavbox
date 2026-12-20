@@ -8,6 +8,7 @@ use axum::response::Response;
 use regex::Regex;
 use serde_json::{Value, json};
 
+use super::devices::CurrentDevice;
 use crate::activity;
 use crate::auth::{self, PASSWORD_MIN, User};
 use crate::db::{one, scalar};
@@ -93,7 +94,13 @@ async fn password_hash_of(state: &AppState, id: &str) -> AppResult<Option<(Strin
 }
 
 /// Changing the password signs out every other session; this one gets a fresh token.
-pub async fn password(State(state): State<AppState>, ctx: Ctx, User(u): User, body: JsonBody) -> AppResult<Response> {
+pub async fn password(
+    State(state): State<AppState>,
+    ctx: Ctx,
+    User(u): User,
+    device: CurrentDevice,
+    body: JsonBody,
+) -> AppResult<Response> {
     let new = body.get("newPassword").filter(|v| js::truthy(Some(v))).map(|v| js::string(Some(v))).unwrap_or_default();
     if new.encode_utf16().count() < PASSWORD_MIN {
         return Err(AppError::bad(format!("New password must be at least {PASSWORD_MIN} characters.")));
@@ -109,7 +116,15 @@ pub async fn password(State(state): State<AppState>, ctx: Ctx, User(u): User, bo
     }
     let hash = auth::hash_password_async(new).await?;
     let id = u.id.clone();
-    state.db.tx(move |c| Ok(auth::set_password(c, &id, &hash)?)).await?;
+    let dev = device.0;
+    state
+        .db
+        .tx(move |c| {
+            auth::set_password(c, &id, &hash)?;
+            // a device that changed the password stays signed in, like the browser that did
+            Ok(super::devices::keep(c, dev.as_deref(), &id)?)
+        })
+        .await?;
     log(&state, &ctx, &u, "account.password_changed", None).await;
     let (token, cookie) = fresh_token(&state, &ctx, &u.id).await?;
     Ok(json_with_cookies(json!({ "success": true, "token": token }), [cookie]))
@@ -138,9 +153,15 @@ pub async fn username(State(state): State<AppState>, ctx: Ctx, User(u): User, bo
 }
 
 /// Sign out every other browser and device (a lost phone, a shared computer); this one gets a fresh token.
-pub async fn signout_others(State(state): State<AppState>, ctx: Ctx, User(u): User) -> AppResult<Response> {
-    let id = u.id.clone();
-    state.db.call(move |c| Ok(auth::revoke_sessions(c, &id)?)).await?;
+pub async fn signout_others(State(state): State<AppState>, ctx: Ctx, User(u): User, device: CurrentDevice) -> AppResult<Response> {
+    let (id, dev) = (u.id.clone(), device.0);
+    state
+        .db
+        .tx(move |c| {
+            auth::revoke_sessions(c, &id)?;
+            Ok(super::devices::keep(c, dev.as_deref(), &id)?)
+        })
+        .await?;
     log(&state, &ctx, &u, "account.signed_out_others", None).await;
     let (token, cookie) = fresh_token(&state, &ctx, &u.id).await?;
     Ok(json_with_cookies(json!({ "success": true, "token": token }), [cookie]))

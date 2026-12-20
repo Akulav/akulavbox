@@ -284,24 +284,34 @@ pub async fn work(state: &AppState) -> Value {
 }
 
 /// Start the tools (install, detect, daily update) and the job pump. Jobs that were running when the
-/// server stopped start over.
+/// server stopped are queued again; link downloads continue from yt-dlp's partial files.
 pub fn start(state: &AppState) {
     let st = state.clone();
     tokio::spawn(async move {
         let d = &st.jobs.downloader;
-        let _ = st
+        let resumable = st
             .db
             .call(|c| {
                 c.execute(
                     &format!("UPDATE downloads SET status = 'queued', progress = 0, speed = NULL WHERE status IN {ACTIVE_SQL} AND status != 'queued'"),
                     [],
                 )?;
-                Ok(())
+                // link downloads still queued keep their work folder: yt-dlp resumes their partial files
+                let ids: std::collections::HashSet<String> = c
+                    .prepare("SELECT id, url FROM downloads WHERE status = 'queued'")?
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                    .filter_map(Result::ok)
+                    .filter(|(_, url)| !is_internal(url))
+                    .map(|(id, _)| id)
+                    .collect();
+                Ok(ids)
             })
-            .await;
+            .await
+            .unwrap_or_default();
         if let Ok(entries) = std::fs::read_dir(&st.cfg.temp_dir) {
             for e in entries.flatten() {
-                if e.file_name().to_string_lossy().starts_with("dl-") {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.strip_prefix("dl-").is_some_and(|id| !resumable.contains(id)) {
                     let _ = std::fs::remove_dir_all(e.path());
                 }
             }
@@ -475,7 +485,7 @@ fn video_sections(c: &Connection, owner: &str) -> AppResult<HashMap<String, &'st
 /// original and saves a new item.
 pub fn add_trim(c: &Connection, owner: &str, file_id: &str, start: f64, end: f64, exact: bool, copy: bool) -> AppResult<String> {
     let s = if start.is_finite() { start.max(0.0) } else { 0.0 };
-    if end.is_nan() || end <= s + 0.2 {
+    if !end.is_finite() || end <= s + 0.2 {
         return Err(AppError::bad("Choose an end after the start (at least a fraction of a second)."));
     }
     let mut sections = video_sections(c, owner)?;

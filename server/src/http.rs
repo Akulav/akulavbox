@@ -119,8 +119,21 @@ pub async fn context(State(state): State<AppState>, mut req: Request, next: Next
 
     // the account behind the token, once per request; the routes' extractors read it from here
     let mut refresh = None;
+    let mut device = None;
     let token_auth = match token {
         None => TokenAuth::None,
+        // a native app's device token (account/devices.rs): same account checks, no sliding JWT
+        Some(t) if t.starts_with(crate::account::devices::ACCESS_PREFIX) => {
+            let st = state.clone();
+            let ip = ctx.ip.clone();
+            match state.db.call(move |c| Ok(crate::account::devices::verify(c, &st.devices, &t, &ip)?)).await {
+                Ok(Some((user, id))) => {
+                    device = Some(crate::account::devices::DeviceId(id));
+                    TokenAuth::Ok(user)
+                }
+                _ => TokenAuth::Refused,
+            }
+        }
         Some(t) => {
             let secret = state.cfg.jwt_secret.clone();
             let res = state.db.call(move |c| Ok(auth::authenticate(c, &secret, &t))).await;
@@ -138,6 +151,9 @@ pub async fn context(State(state): State<AppState>, mut req: Request, next: Next
     let is_shared = req.uri().path().starts_with("/shared/");
     req.extensions_mut().insert(ctx.clone());
     req.extensions_mut().insert(token_auth);
+    if let Some(d) = device {
+        req.extensions_mut().insert(d);
+    }
 
     state.idle.begin();
     let mut res = next.run(req).await;

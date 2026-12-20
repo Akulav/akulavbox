@@ -191,9 +191,14 @@ pub async fn run(state: &AppState, id: &str) -> JobResult<()> {
         return Ok(());
     }
     let work = state.cfg.temp_dir.join(format!("dl-{id}"));
-    let _ = tokio::fs::remove_dir_all(&work).await;
-    tokio::fs::create_dir_all(&work).await?;
     let url = crate::js::string(job.get("url"));
+    if super::is_internal(&url) {
+        let _ = tokio::fs::remove_dir_all(&work).await;
+    } else {
+        // a link download interrupted by a restart resumes from yt-dlp's partial files
+        keep_partials(&work);
+    }
+    tokio::fs::create_dir_all(&work).await?;
     let kind = crate::js::string(job.get("kind"));
     let r = if CONVERT_RE.is_match(&url) {
         convert_video(state, id, &owner, &url, &work).await
@@ -206,6 +211,25 @@ pub async fn run(state: &AppState, id: &str) -> JobResult<()> {
     };
     let _ = tokio::fs::remove_dir_all(&work).await;
     r
+}
+
+/// Whether a file in a work folder is yt-dlp's unfinished download (`.part`, and `.ytdl` for its
+/// fragment state), which `--continue` picks up where it stopped.
+fn is_partial(name: &str) -> bool {
+    name.ends_with(".part") || name.ends_with(".ytdl") || name.contains(".part-Frag")
+}
+
+/// Empty a work folder except for partial downloads (a stale cookie copy or thumbnail goes).
+fn keep_partials(work: &Path) {
+    let Ok(entries) = std::fs::read_dir(work) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            let _ = std::fs::remove_dir_all(&p);
+        } else if !is_partial(&e.file_name().to_string_lossy()) {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
 }
 
 /// The library item that already came from this source, in the same section.
@@ -394,7 +418,8 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
         "--no-playlist".into(),
         "--newline".into(),
         "--no-mtime".into(),
-        "--no-part".into(),
+        // partial files stay in the work folder, so a retry or a restart continues the download
+        "--continue".into(),
         "-o".into(),
         work.join("media.%(ext)s").to_string_lossy().into_owned(),
         "-o".into(),
@@ -463,9 +488,12 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
                 if e.cancelled {
                     return Err(e);
                 }
+                let is_network = (e.network || network.is_match(&e.message)) && net_tries < 2;
+                // a network retry continues the partial download; another format starts afresh
                 if let Ok(entries) = std::fs::read_dir(work) {
                     for en in entries.flatten() {
-                        if en.file_name().to_string_lossy().starts_with("media.") {
+                        let name = en.file_name().to_string_lossy().into_owned();
+                        if name.starts_with("media.") && !(is_network && is_partial(&name)) {
                             let _ = std::fs::remove_file(en.path());
                         }
                     }
@@ -474,7 +502,7 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
                     i += 1;
                     continue;
                 }
-                if (e.network || network.is_match(&e.message)) && net_tries < 2 {
+                if is_network {
                     net_tries += 1;
                     set(
                         state,
@@ -503,7 +531,7 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
         .flatten()
         .filter_map(|e| Some((e.file_name().to_string_lossy().into_owned(), e.path(), e.metadata().ok()?.len())))
         .collect();
-    let media = files.iter().filter(|f| f.0.starts_with("media.")).max_by_key(|f| f.2).cloned();
+    let media = files.iter().filter(|f| f.0.starts_with("media.") && !is_partial(&f.0)).max_by_key(|f| f.2).cloned();
     let Some((mut media_name, mut media_path, _)) = media else {
         return Err(JobError::new("The download didn’t produce a file (it may be larger than your free space)"));
     };

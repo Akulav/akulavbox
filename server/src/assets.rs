@@ -1,5 +1,6 @@
 //! Versioned page assets for every app: the scripts and styles of a page are served at
-//! `<prefix>~<revision>/<path>`, cached for a year, gzipped once in memory.
+//! `<prefix>~<revision>/<path>`, cached for a year, gzipped once in memory. A cached asset is answered
+//! from memory on the async worker; only reading or re-checking the files goes to the blocking pool.
 //!
 //! One revision for the whole server: a hash of every asset file's path, size and date (the hub,
 //! Trove, Tick, Vue and the viewer libraries). Pages are sent with their asset URLs rewritten to it
@@ -70,7 +71,8 @@ struct Asset {
 #[derive(Default)]
 struct Inner {
     rev: String,
-    index: HashSet<PathBuf>,
+    /// Shared, not cloned per request: it holds every asset path.
+    index: Arc<HashSet<PathBuf>>,
     checked: Option<Instant>,
     cache: HashMap<PathBuf, Arc<Asset>>,
     pages: HashMap<PathBuf, Arc<Page>>,
@@ -163,7 +165,7 @@ impl Assets {
         let (index, rev) = self.scan();
         let mut g = self.lock();
         g.checked = Some(Instant::now());
-        g.index = index;
+        g.index = Arc::new(index);
         if g.rev != rev {
             g.rev = rev;
             g.cache.clear();
@@ -223,7 +225,7 @@ impl Assets {
             return Ok(Arc::clone(p));
         }
         let raw = std::fs::read_to_string(file)?;
-        let index = self.lock().index.clone();
+        let index = Arc::clone(&self.lock().index);
         let html = self.rewrite(&self.with_compiled_tailwind(file, &raw), &rev, &index);
         let etag = format!("\"{}\"", &crate::util::b64url(&Sha1::digest(html.as_bytes()))[..16]);
         let p = Arc::new(Page { csp: page_csp(&html), html, etag });
@@ -231,15 +233,16 @@ impl Assets {
         Ok(p)
     }
 
-    /// Send a page (no-cache, with an ETag: the HTML is small, its assets are what get cached).
-    pub fn send_page(&self, headers: &HeaderMap, file: &Path) -> Response {
-        match self.page(file) {
-            Ok(p) => page_response(headers, &p, Some(&p.csp)),
-            Err(e) => {
-                tracing::error!("page {} unreadable: {e}", file.display());
-                StatusCode::NOT_FOUND.into_response()
-            }
+    /// A page from memory when the files were checked less than 2 seconds ago and it is built; else built
+    /// on the blocking pool (reading files must not hold up an async worker).
+    pub async fn page_async(self: &Arc<Self>, file: PathBuf) -> std::io::Result<Arc<Page>> {
+        if self.fresh().is_some()
+            && let Some(p) = self.lock().pages.get(&file)
+        {
+            return Ok(Arc::clone(p));
         }
+        let me = Arc::clone(self);
+        tokio::task::spawn_blocking(move || me.page(&file)).await.map_err(std::io::Error::other)?
     }
 
     fn load(&self, file: &Path, rev: &str, index: &HashSet<PathBuf>) -> std::io::Result<Asset> {
@@ -255,8 +258,23 @@ impl Assets {
         })
     }
 
-    /// Serve `/…/~<rev>/<rel>` when the URL is a versioned asset; None otherwise.
-    pub fn serve_versioned(&self, path: &str, headers: &HeaderMap) -> Option<Response> {
+    /// The revision and file index when they were checked less than 2 seconds ago (no disk needed).
+    fn fresh(&self) -> Option<(String, Arc<HashSet<PathBuf>>)> {
+        let g = self.lock();
+        g.checked.is_some_and(|t| t.elapsed() < RECHECK).then(|| (g.rev.clone(), Arc::clone(&g.index)))
+    }
+
+    /// Serve `/…/~<rev>/<rel>` when the URL is a versioned asset. Without `can_block`, only from memory:
+    /// `NeedsDisk` when the files must be looked at or read first.
+    pub fn serve_versioned(self: &Arc<Self>, path: &str, headers: &HeaderMap, can_block: bool) -> Served {
+        match self.versioned(path, headers, can_block) {
+            Some(Some(res)) => Served::Done(res),
+            Some(None) => Served::NeedsDisk,
+            None => Served::NotOurs,
+        }
+    }
+
+    fn versioned(self: &Arc<Self>, path: &str, headers: &HeaderMap, can_block: bool) -> Option<Option<Response>> {
         let caps = VERSIONED_URL.captures(path)?;
         let (dir, asked, rel) = (caps.get(1)?.as_str(), caps.get(2)?.as_str(), caps.get(3)?.as_str());
         let is_vendor_dir = dir == "/hub/vendor/" || dir == "/hub/lib/";
@@ -265,10 +283,16 @@ impl Assets {
             return None;
         }
         if !REL_OK.is_match(rel) || rel.contains("..") {
-            return Some(not_found());
+            return Some(Some(not_found()));
         }
-        let rev = self.revision();
-        let index = self.lock().index.clone();
+        let (rev, index) = match self.fresh() {
+            Some(f) => f,
+            None if !can_block => return Some(None),
+            None => {
+                let rev = self.revision();
+                (rev, Arc::clone(&self.lock().index))
+            }
+        };
         // the versioned prefix back to the URL the files live at
         let url = if is_vendor_dir {
             format!("{dir}{rel}")
@@ -280,20 +304,21 @@ impl Assets {
                 .find(|u| self.resolve(u, &rev, &index).is_some())
                 .unwrap_or_else(|| format!("{dir}{rel}"))
         };
-        let Some((file, _)) = self.resolve(&url, &rev, &index) else { return Some(not_found()) };
+        let Some((file, _)) = self.resolve(&url, &rev, &index) else { return Some(Some(not_found())) };
         if !ASSET.is_match(&file.to_string_lossy()) {
-            return Some(not_found());
+            return Some(Some(not_found()));
         }
         let cached = self.lock().cache.get(&file).cloned();
         let asset = match cached {
             Some(a) => a,
+            None if !can_block => return Some(None),
             None => match self.load(&file, &rev, &index) {
                 Ok(a) => {
                     let a = Arc::new(a);
                     self.lock().cache.insert(file.clone(), Arc::clone(&a));
                     a
                 }
-                Err(_) => return Some(not_found()),
+                Err(_) => return Some(Some(not_found())),
             },
         };
         let cache = if asked == rev { "public, max-age=31536000, immutable" } else { "no-cache" };
@@ -311,7 +336,7 @@ impl Assets {
             (None, Some(b)) => Body::from(b.clone()),
             (None, None) => Body::empty(),
         };
-        Some(res.body(body).unwrap_or_else(|_| not_found()))
+        Some(Some(res.body(body).unwrap_or_else(|_| not_found())))
     }
 
     /// Warn at start about pages whose Tailwind stylesheet hasn't been built.
@@ -327,6 +352,13 @@ impl Assets {
             }
         }
     }
+}
+
+/// What `serve_versioned` did with a URL.
+pub enum Served {
+    Done(Response),
+    NotOurs,
+    NeedsDisk,
 }
 
 pub fn accepts_gzip(h: &HeaderMap) -> bool {
@@ -395,12 +427,19 @@ pub fn page_csp(html: &str) -> String {
 /// The layer in front of the router: versioned asset URLs are answered here.
 pub async fn layer(State(state): State<AppState>, req: Request, next: Next) -> Response {
     if req.uri().path().contains("/~") {
-        let assets = Arc::clone(&state.assets);
-        let path = req.uri().path().to_owned();
-        let headers = req.headers().clone();
-        let served = tokio::task::spawn_blocking(move || assets.serve_versioned(&path, &headers)).await.ok().flatten();
-        if let Some(res) = served {
-            return res;
+        // a cached asset is answered at once; reading or re-checking the files goes to the blocking pool
+        match state.assets.serve_versioned(req.uri().path(), req.headers(), false) {
+            Served::Done(res) => return res,
+            Served::NotOurs => {}
+            Served::NeedsDisk => {
+                let assets = Arc::clone(&state.assets);
+                let path = req.uri().path().to_owned();
+                let headers = req.headers().clone();
+                let served = tokio::task::spawn_blocking(move || assets.serve_versioned(&path, &headers, true)).await;
+                if let Ok(Served::Done(res)) = served {
+                    return res;
+                }
+            }
         }
     }
     next.run(req).await

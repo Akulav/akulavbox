@@ -113,6 +113,9 @@ async function main() {
       const appsState = await require('./test/apps-check')({ api, ok, base: () => base, tmp, login, adminToken: token });
       // the AI connector: tokens, MCP, the tools of every app, OAuth (scripts/test/connector-check.js)
       await require('./test/connector-check')({ api, ok, base: () => base, adminToken: token });
+      // the native-app API: discovery, device sign-ins, sync, uploads (scripts/test/mobile-check.js); it
+      // signs out every other session, so the check goes on with the fresh token it returns
+      token = await require('./test/mobile-check')({ api, ok, base: () => base });
 
       console.log('\nFiles');
       const dir = await api('/api/directory');

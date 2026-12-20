@@ -70,6 +70,7 @@ pub fn open(cfg: &crate::config::Config) -> anyhow::Result<(Connection, migratio
     trove::attach(&conn, &cfg.trove_db_path, cfg.sqlite_wal)?;
     let outcome = migrations::migrate(&conn, &cfg.backups_dir)?;
     trove::move_in(&conn, &cfg.backups_dir)?;
+    crate::trove::sync::ensure(&conn)?;
     // WAL lets readers (thumbnails, listings) run while an upload is being written.
     if cfg.sqlite_wal {
         conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;

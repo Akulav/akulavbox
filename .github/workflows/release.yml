@@ -1,5 +1,7 @@
 # A GitHub Release for every version tag (v11.0.3, …): the version's CHANGELOG.md entry as its
-# notes, and GitHub's own source code archives (.tar.gz, .zip). Nothing is built or attached.
+# notes, GitHub's own source code archives (.tar.gz, .zip), and a SHA-256 checksum file for those
+# archives (akulavbox-<version>-SHA256SUMS.txt), so a download can be checked with `sha256sum -c`.
+# Nothing is built.
 name: Release
 
 on:
@@ -29,3 +31,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "AkulavBox $GITHUB_REF_NAME" --notes-file notes.md
+      - name: Checksums of the source archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          name="${GITHUB_REPOSITORY#*/}-$version"
+          mkdir -p sums && cd sums
+          # the archives exactly as the release page serves them, under the names GitHub gives them
+          for ext in tar.gz zip; do
+            curl -fsSL --retry 5 --retry-delay 3 -o "$name.$ext" \
+              "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$GITHUB_REF_NAME.$ext"
+          done
+          sha256sum "$name.tar.gz" "$name.zip" > "$name-SHA256SUMS.txt"
+          cat "$name-SHA256SUMS.txt"
+          gh release upload "$GITHUB_REF_NAME" "$name-SHA256SUMS.txt" --clobber --repo "$GITHUB_REPOSITORY"

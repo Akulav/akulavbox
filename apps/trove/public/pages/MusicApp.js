@@ -200,7 +200,7 @@ export default {
               <li v-for="s in shownAddable" :key="s.id">
                 <label class="flex items-center gap-3 px-3 h-12 rounded-lg hover:bg-elevated cursor-pointer">
                   <input type="checkbox" class="checkbox" :value="s.id" v-model="adder.selected">
-                  <img v-if="s.cover_file_id" :src="thumbUrl(s.cover_file_id, 240)" alt="" class="w-8 h-8 rounded object-cover">
+                  <img v-if="s.cover_file_id" :src="thumbUrl(s.cover_file_id, 240)" alt="" loading="lazy" decoding="async" class="w-8 h-8 rounded object-cover">
                   <span v-else class="w-8 h-8 rounded bg-elevated grid place-items-center text-faint"><Icon name="music" :size="15" /></span>
                   <span class="truncate text-[13.5px]">{{ songTitle(s) }}</span>
                 </label>
