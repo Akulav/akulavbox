@@ -13,12 +13,12 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::sync::Notify;
 
 use super::meta::{clean_title, creator_of, fmt_bytes, iso_date, tags_of};
-use super::{ACTIVE_SQL, AV1_RE, CONVERT_RE, Detected, Running, TRIM_RE, add_job, job_status, kind_of, links, update};
+use super::{ACTIVE_SQL, AV1_RE, CONVERT_RE, Detected, Live, Running, TRIM_RE, add_job, job_status, kind_of, links, update};
 use crate::state::AppState;
 use crate::trove::library::{ensure_system_folder, insert_meta, meta_of};
-use crate::trove::storage::{FileRow, decrypt_to, own_file, replace_file, store_file};
+use crate::trove::storage::{FileRow, decrypt_ends, decrypt_to, own_file, replace_file, store_file};
 use crate::trove::tools::{command, exec_text};
-use crate::trove::{collections, mime, thumbs};
+use crate::trove::{collections, mime, thumbs, trash};
 
 /// Why a job stopped.
 #[derive(Debug)]
@@ -51,8 +51,13 @@ impl From<std::io::Error> for JobError {
 type JobResult<T> = Result<T, JobError>;
 
 async fn set(state: &AppState, id: &str, fields: Vec<(&'static str, Value)>) {
-    let id = id.to_owned();
-    let _ = state.db.call(move |c| Ok(update(c, &id, &fields)?)).await;
+    let jid = id.to_owned();
+    let new_step = fields.iter().any(|(k, _)| *k == "progress");
+    let _ = state.db.call(move |c| Ok(update(c, &jid, &fields)?)).await;
+    if new_step {
+        // the table is right again until the next progress line
+        state.jobs.downloader.clear_live(id);
+    }
 }
 
 async fn throw_if_cancelled(state: &AppState, id: &str) -> JobResult<()> {
@@ -266,16 +271,38 @@ async fn store_cover(state: &AppState, owner: &str, key: &'static str, src: &Pat
     Some(id)
 }
 
+/// Before every `-i` (and for ffprobe): only this one local file, and only as a real media container. A
+/// "video" may really be a playlist (HLS, DASH, concat, SDP) naming addresses in the server's network or
+/// other files on its disk, which ffmpeg would open.
+const SAFE_INPUT: [&str; 4] = [
+    "-protocol_whitelist",
+    "file,pipe",
+    "-format_whitelist",
+    "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,flv,live_flv,asf,mpegts,mpeg,mpegvideo,ogg,mp3,wav,w64,flac,aac,ac3,eac3,aiff,caf,amr,dts,ape,wv,tta,\
+     au,h264,hevc,m4v,av1,obu,ivf,dv,gxf,mxf,nut,rm,swf,wtv,yuv4mpegpipe,mjpeg,h263,vc1,dirac",
+];
+
+/// What ffprobe says about a local file: `args` choose the entries (printed as bare values).
+async fn probe(t: &Detected, file: &str, args: &[&str], timeout: u64) -> String {
+    if t.ff_version.is_none() {
+        return String::new();
+    }
+    let mut all = vec!["-v", "error"];
+    all.extend(SAFE_INPUT);
+    all.extend(args);
+    all.push(file);
+    exec_text(&t.ffprobe, &all, Duration::from_secs(timeout)).await
+}
+
+/// How long a media file plays, in seconds.
+async fn length_of(t: &Detected, file: &str) -> Option<f64> {
+    probe(t, file, &["-show_entries", "format=duration", "-of", "csv=p=0"], 30).await.trim().parse().ok().filter(|v| *v > 0.0)
+}
+
 /// Width and height of a video's first video stream.
 async fn video_size(t: &Detected, file: &Path) -> Option<(i64, i64)> {
-    t.ff_version.as_ref()?;
-    let f = file.to_string_lossy();
-    let out = exec_text(
-        &t.ffprobe,
-        &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", &f],
-        Duration::from_secs(30),
-    )
-    .await;
+    let args = ["-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x"];
+    let out = probe(t, &file.to_string_lossy(), &args, 30).await;
     let (w, h) = out.lines().next()?.split_once('x')?;
     let h: String = h.chars().take_while(char::is_ascii_digit).collect();
     Some((w.trim().parse().ok()?, h.parse().ok()?))
@@ -283,16 +310,8 @@ async fn video_size(t: &Detected, file: &Path) -> Option<(i64, i64)> {
 
 /// Codec of a video's first video stream ("av1", "h264", …), or ''.
 async fn codec_of(t: &Detected, file: &Path) -> String {
-    if t.ff_version.is_none() {
-        return String::new();
-    }
-    let f = file.to_string_lossy();
-    let out = exec_text(
-        &t.ffprobe,
-        &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", &f],
-        Duration::from_secs(30),
-    )
-    .await;
+    let args = ["-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"];
+    let out = probe(t, &file.to_string_lossy(), &args, 30).await;
     crate::util::take_chars(out.lines().next().unwrap_or("").trim(), 32)
 }
 
@@ -308,24 +327,18 @@ fn set_song_cover(c: &rusqlite::Connection, file_id: &str, cover: Option<&str>) 
     Ok(())
 }
 
-/// A throttled progress writer for a job (at most every `every`).
-fn progress_writer(
-    state: &AppState,
-    id: &str,
-    every: Duration,
-    parse: impl Fn(&str) -> Option<Vec<(&'static str, Value)>> + Send,
-) -> impl FnMut(&str) + Send {
+/// Keeps a job's progress (in memory) from the lines its tool prints, at most every half second.
+fn progress_writer(state: &AppState, id: &str, parse: impl Fn(&str) -> Option<Live> + Send) -> impl FnMut(&str) + Send {
     let st = state.clone();
     let id = id.to_owned();
     let mut last: Option<Instant> = None;
     move |line: &str| {
-        if last.is_some_and(|l| l.elapsed() < every) {
+        if last.is_some_and(|l| l.elapsed() < Duration::from_millis(500)) {
             return;
         }
-        let Some(fields) = parse(line) else { return };
+        let Some(now) = parse(line) else { return };
         last = Some(Instant::now());
-        let (st, id) = (st.clone(), id.clone());
-        tokio::spawn(async move { set(&st, &id, fields).await });
+        st.jobs.downloader.set_live(&id, now);
     }
 }
 
@@ -471,13 +484,13 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
         args.extend(attempts[i].iter().cloned());
         args.extend(["--".into(), url.to_owned()]);
         let akp = akp.clone();
-        let mut on_line = progress_writer(state, id, Duration::from_millis(700), move |line| {
+        let mut on_line = progress_writer(state, id, move |line| {
             let m = akp.captures(line)?;
             let n = |k: usize| m[k].parse::<f64>().ok().filter(|v| v.is_finite());
             let done = n(1).unwrap_or(0.0);
             let total = n(2).filter(|v| *v > 0.0).or_else(|| n(3)).unwrap_or(0.0);
             let progress = if total > 0.0 { (done / total).min(0.99) } else { 0.0 };
-            Some(vec![("progress", json!(progress)), ("speed", n(4).filter(|v| *v > 0.0).map_or(Value::Null, |v| json!(v)))])
+            Some(Live { progress, speed: n(4).filter(|v| *v > 0.0) })
         });
         let r = spawn_for(state, id, &t.ytdlp, args, "yt-dlp", Some(d.settings.stall), Some(&mut on_line))
             .await
@@ -706,9 +719,9 @@ async fn ffmpeg_with_progress(state: &AppState, id: &str, mut args: Vec<String>,
     let mut all: Vec<String> = ["-hide_banner", "-nostats", "-y"].map(String::from).to_vec();
     all.extend(args);
     all.extend(["-progress".into(), "pipe:1".into(), out]);
-    let mut on_line = progress_writer(state, id, Duration::from_millis(800), move |line| {
+    let mut on_line = progress_writer(state, id, move |line| {
         let us: f64 = line.strip_prefix("out_time_us=")?.parse().ok()?;
-        (seconds > 0.0).then(|| vec![("progress", json!((from + (to - from) * (us / 1e6 / seconds)).min(to)))])
+        (seconds > 0.0).then(|| Live { progress: (from + (to - from) * (us / 1e6 / seconds)).min(to), speed: None })
     });
     spawn_for(state, id, &t.ffmpeg, all, "ffmpeg", None, Some(&mut on_line)).await?;
     Ok(())
@@ -749,7 +762,8 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
     if t.ff_version.is_none() {
         return Err(JobError::new("Converting needs ffmpeg, which isn’t installed on the server yet."));
     }
-    let file_id = CONVERT_RE.captures(url).map(|m| m[1].to_owned()).unwrap_or_default();
+    let caps = CONVERT_RE.captures(url).ok_or_else(|| JobError::new("Unknown job"))?;
+    let (file_id, to_trash) = (caps[1].to_owned(), caps.get(2).is_some());
     let video = own(state, owner, &file_id).await?.ok_or_else(|| JobError::new("The video is no longer in your library."))?;
     let (f, o) = (file_id.clone(), owner.to_owned());
     let (meta, music) = db(state, move |c| Ok((meta_of(c, &f)?, ensure_system_folder(c, &o, "music")?))).await?;
@@ -760,13 +774,18 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
     let source = if mt("source_id").is_empty() { format!("akulavbox:{file_id}") } else { mt("source_id") };
     set(state, id, vec![("title", json!(title)), ("creator", artist), ("status", json!("processing")), ("progress", json!(0.05))]).await;
     let (o, m, s) = (owner.to_owned(), music.clone(), source.clone());
-    if let Some(e) = db(state, move |c| Ok(already_have(c, &o, &m, &s)?)).await? {
-        set(
-            state,
-            id,
-            vec![("status", json!("done")), ("progress", json!(1)), ("file_id", json!(e)), ("error", json!("Already in your music"))],
-        )
-        .await;
+    let vid = file_id.clone();
+    let existing = db(state, move |c| {
+        let e = already_have(c, &o, &m, &s)?;
+        if e.is_some() && to_trash {
+            trash::trash_file(c, &vid, &o)?;
+        }
+        Ok(e)
+    })
+    .await?;
+    if let Some(e) = existing {
+        let note = if to_trash { "Already in your music. The video is in the trash" } else { "Already in your music" };
+        set(state, id, vec![("status", json!("done")), ("progress", json!(1)), ("file_id", json!(e)), ("error", json!(note))]).await;
         return Ok(());
     }
 
@@ -777,19 +796,15 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
 
     // 2. take the sound out
     let srcs = src.to_string_lossy().into_owned();
-    let codec = exec_text(
-        &t.ffprobe,
-        &["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", &srcs],
-        Duration::from_secs(15),
-    )
-    .await;
+    let codec = probe(&t, &srcs, &["-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"], 30).await;
     let codec = codec.lines().next().unwrap_or("").trim().to_owned();
     if codec.is_empty() {
         return Err(JobError::new("This video has no sound to save."));
     }
     let ext = audio_copy_ext(&codec).unwrap_or("m4a");
     let out = work.join(format!("song.{ext}"));
-    let mut args: Vec<String> = vec!["-i".into(), srcs.clone(), "-map".into(), "0:a:0".into(), "-vn".into()];
+    let mut args: Vec<String> = SAFE_INPUT.map(String::from).to_vec();
+    args.extend(["-i".into(), srcs.clone(), "-map".into(), "0:a:0".into(), "-vn".into()]);
     if audio_copy_ext(&codec).is_some() {
         args.extend(["-c:a".into(), "copy".into()]);
     } else {
@@ -806,6 +821,9 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
     if std::fs::metadata(&out).map_or(0, |m| m.len()) == 0 {
         return Err(JobError::new("ffmpeg didn’t produce any audio."));
     }
+    let length = length_of(&t, &out.to_string_lossy()).await;
+    // a damaged video can end early without an error: then the video is still the better copy
+    let complete = length.is_none_or(|l| duration <= 0.0 || l >= duration * 0.9 - 2.0);
 
     // 3. the song, and its artwork: the video's cover, or a frame from the video
     set(state, id, vec![("status", json!("processing")), ("progress", json!(0.97))]).await;
@@ -832,6 +850,10 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
                 "-loglevel",
                 "error",
                 "-y",
+                SAFE_INPUT[0],
+                SAFE_INPUT[1],
+                SAFE_INPUT[2],
+                SAFE_INPUT[3],
                 "-ss",
                 &at.to_string(),
                 "-i",
@@ -865,17 +887,25 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
     for k in ["details", "date", "series", "rating", "source_url"] {
         fields.push((k.into(), meta.get(k).filter(|v| crate::js::truthy(Some(v))).cloned().unwrap_or(Value::Null)));
     }
-    fields.push(("duration".into(), if duration > 0.0 { json!(duration) } else { Value::Null }));
+    fields.push(("duration".into(), json!(length.or((duration > 0.0).then_some(duration)))));
     fields.push(("source_id".into(), json!(source)));
-    let sid = song.id.clone();
-    db(state, move |c| {
-        let pairs: Vec<(&str, Value)> = fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-        insert_meta(c, &pairs)?;
-        set_song_cover(c, &sid, cover_id.as_deref())?;
-        Ok(())
-    })
-    .await?;
-    set(state, id, vec![("status", json!("done")), ("progress", json!(1)), ("file_id", json!(song.id)), ("error", Value::Null)]).await;
+    let (sid, o) = (song.id.clone(), owner.to_owned());
+    // the video goes in the same step that finishes the song, never before it
+    let trashed = state
+        .db
+        .tx(move |c| {
+            let pairs: Vec<(&str, Value)> = fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+            insert_meta(c, &pairs)?;
+            set_song_cover(c, &sid, cover_id.as_deref())?;
+            Ok(to_trash && complete && trash::trash_file(c, &file_id, &o)?)
+        })
+        .await?;
+    let note = match (to_trash, trashed) {
+        (true, true) => json!("The video is in the trash"),
+        (true, false) => json!("The song is shorter than the video, so the video was kept"),
+        _ => Value::Null,
+    };
+    set(state, id, vec![("status", json!("done")), ("progress", json!(1)), ("file_id", json!(song.id)), ("error", note)]).await;
     Ok(())
 }
 
@@ -946,6 +976,7 @@ async fn trim_media(state: &AppState, id: &str, owner: &str, url: &str, kind: &s
     let faststart: Vec<String> =
         if [".mp4", ".m4v", ".mov", ".m4a"].contains(&ext.as_str()) { vec!["-movflags".into(), "+faststart".into()] } else { vec![] };
     let mut args: Vec<String> = if exact && !audio { enc_in } else { vec![] };
+    args.extend(SAFE_INPUT.map(String::from));
     args.extend(["-ss".into(), start.to_string(), "-i".into(), src.to_string_lossy().into_owned(), "-t".into(), length.to_string()]);
     let s = |v: &[&str]| v.iter().map(|x| (*x).to_owned()).collect::<Vec<String>>();
     if !exact {
@@ -966,14 +997,7 @@ async fn trim_media(state: &AppState, id: &str, owner: &str, url: &str, kind: &s
         return Err(JobError::new(format!("ffmpeg didn’t produce a {noun}. Try an exact cut.")));
     }
     let outs = out.to_string_lossy().into_owned();
-    let real =
-        exec_text(&t.ffprobe, &["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", &outs], Duration::from_secs(30))
-            .await
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|v| *v > 0.0)
-            .unwrap_or(length);
+    let real = length_of(&t, &outs).await.unwrap_or(length);
 
     set(state, id, vec![("status", json!("processing")), ("progress", json!(0.97))]).await;
     let base = super::base_name(&video.filename);
@@ -1081,13 +1105,14 @@ async fn to_av1(state: &AppState, id: &str, src: &Path, duration: f64, strict: b
     set(state, id, vec![("status", json!("converting")), ("progress", json!(0)), ("speed", Value::Null)]).await;
     let mut args: Vec<String> = ["-hide_banner", "-nostats", "-y"].map(String::from).to_vec();
     args.extend(enc_in);
+    args.extend(SAFE_INPUT.map(String::from));
     args.extend(["-i".into(), src.to_string_lossy().into_owned(), "-map".into(), "0:v:0".into(), "-map".into(), "0:a?".into()]);
     args.extend(enc_out);
     args.extend(["-c:a", "copy", "-movflags", "+faststart", "-progress", "pipe:1"].map(String::from));
     args.push(out.to_string_lossy().into_owned());
-    let mut on_line = progress_writer(state, id, Duration::from_secs(1), move |line| {
+    let mut on_line = progress_writer(state, id, move |line| {
         let us: f64 = line.strip_prefix("out_time_us=")?.parse().ok()?;
-        (duration > 0.0).then(|| vec![("progress", json!((us / 1e6 / duration).min(0.99)))])
+        (duration > 0.0).then(|| Live { progress: (us / 1e6 / duration).min(0.99), speed: None })
     });
     if let Err(e) = spawn_for(state, id, &t.ffmpeg, args, "ffmpeg", None, Some(&mut on_line)).await {
         // a download keeps its original when the encode fails; an explicit conversion reports why
@@ -1193,9 +1218,13 @@ async fn encode_av1(state: &AppState, id: &str, owner: &str, url: &str, work: &P
     Ok(())
 }
 
+/// How much of each end of a video the background probe decrypts.
+const PROBE_ENDS: u64 = 16 * 1024 * 1024;
+
 /// Codecs of videos added before 3.1, or uploaded by hand. One video at a time, in the background; a
-/// file ffprobe can't read is marked '' so it isn't tried again. (The video is decrypted into a work
-/// folder for the probe and removed right after.)
+/// file ffprobe can't read is marked '' so it isn't tried again. The probe reads a decrypted copy of the
+/// video's first and last few MB, where the format is described; the whole video is only decrypted when
+/// that wasn't enough.
 pub async fn probe_missing(state: &AppState) {
     let d = &state.jobs.downloader;
     let Ok(_one) = d.probing.try_lock() else { return };
@@ -1220,20 +1249,20 @@ pub async fn probe_missing(state: &AppState) {
         let Some(f) = FileRow::from_value(&row) else { continue };
         let _ = tokio::fs::create_dir_all(&work).await;
         let tmp = work.join(format!("{}{}", crate::trove::storage::segment(&f.id), ext_with_dot(&f.filename, ".mp4")));
-        let ok = decrypt_to(&state.cfg, &f, &tmp).await.is_ok();
-        let probe = if ok {
-            let ts = tmp.to_string_lossy().into_owned();
-            Some(
-                exec_text(
-                    &t.ffprobe,
-                    &["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", &ts],
-                    Duration::from_secs(300),
-                )
-                .await,
-            )
-        } else {
-            None
-        };
+        let ts = tmp.to_string_lossy().into_owned();
+        let args = ["-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0"];
+        let mut found = None;
+        if let Ok(partial) = decrypt_ends(&state.cfg, &f, &tmp, PROBE_ENDS).await {
+            let mut line = probe(&t, &ts, &args, 60).await;
+            if line.is_empty()
+                && partial
+                && crate::disk::has_room_for(&state.cfg, u64::try_from(f.size_bytes).unwrap_or(0))
+                && decrypt_to(&state.cfg, &f, &tmp).await.is_ok()
+            {
+                line = probe(&t, &ts, &args, 300).await;
+            }
+            found = Some(line);
+        }
         let _ = tokio::fs::remove_file(&tmp).await;
         let (fid, owner) = (f.id.clone(), f.owner_id.clone());
         let _ = state
@@ -1242,7 +1271,7 @@ pub async fn probe_missing(state: &AppState) {
                 if crate::db::scalar::<i64>(c, "SELECT 1 FROM files WHERE id = ?", [&fid])?.is_none() {
                     return Ok(());
                 }
-                let line = probe.unwrap_or_default();
+                let line = found.unwrap_or_default();
                 let mut parts = line.lines().next().unwrap_or("").trim().split(',');
                 let codec = crate::util::take_chars(parts.next().unwrap_or(""), 32);
                 set_codec(c, &fid, &owner, &codec)?;

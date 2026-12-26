@@ -18,7 +18,7 @@ use regex::Regex;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use super::storage::{FileRow, purge_file};
+use super::storage::{FileRow, purge_file, segment, user_dir_of};
 use crate::config::Config;
 use crate::db::{all, one, trove::usage};
 
@@ -190,7 +190,7 @@ fn scan_now(cfg: &Config, c: &Connection) -> rusqlite::Result<Report> {
         if seen.contains(key) {
             continue;
         }
-        let other = cfg.users_dir.join(&r.owner).join(format!("{}.{}", r.id, ext(!r.encrypted)));
+        let other = user_dir_of(cfg, &r.owner).join(format!("{}.{}", segment(&r.id), ext(!r.encrypted)));
         let repairable = other.exists() && (r.encrypted || r.has_iv);
         missing.push(Missing {
             id: r.id.clone(),

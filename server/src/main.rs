@@ -200,12 +200,13 @@ fn background(state: &AppState) {
                     trove::sync::prune(c)?;
                     // abandoned chunked uploads and backup uploads (older than a day)
                     trove::routes::files::clean_temp(&cfg.temp_dir);
-                    trove::trash::purge_expired(&cfg, c)?;
                     activity::prune(c);
                     Ok(())
                 })
                 .await;
-            if r.is_err() {
+            let days = st.cfg.trash_days;
+            let trash = trove::storage::purge_files(&st, move |c| trove::trash::take_expired(c, days)).await;
+            if r.is_err() || trash.is_err() {
                 tracing::error!("the hourly sweep failed");
             }
         }

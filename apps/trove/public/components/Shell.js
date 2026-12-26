@@ -3,7 +3,7 @@ import Icon from './Icon.js';
 import { toasts, dismissToast, dialog, closeDialog } from '../lib/ui.js';
 import { uploads, clearFinishedUploads, cancelUpload, cancelAllUploads, retryUpload } from '../lib/upload.js';
 import { formatBytes } from '../lib/api.js';
-import { thumbUrl } from '../lib/library.js';
+import { Art } from './Library.js';
 import { player, songTitle, toggle, next, prev, seek, setVolume, toggleMute, toggleShuffle, cycleRepeat, stop, formatTime } from '../lib/player.js';
 
 export const Avatar = {
@@ -51,8 +51,9 @@ export const UiHost = {
             <h3 class="title text-lg mb-1">{{ dialog.title }}</h3>
             <p v-if="dialog.message" class="text-muted text-[13.5px] leading-relaxed whitespace-pre-line">{{ dialog.message }}</p>
             <input v-if="dialog.kind === 'prompt'" ref="inputEl" v-model="dialog.value" :type="dialog.inputType" :placeholder="dialog.placeholder" class="input mt-4">
-            <div class="flex justify-end gap-2 mt-5">
+            <div class="flex flex-wrap justify-end gap-2 mt-5">
               <button type="button" class="btn" @click="cancel">{{ dialog.cancelText }}</button>
+              <button v-if="dialog.altText" type="button" class="btn text-danger" @click="closeDialog('alt')">{{ dialog.altText }}</button>
               <button type="submit" class="btn" :class="dialog.danger ? 'btn-danger' : 'btn-primary'"
                       :disabled="dialog.kind === 'prompt' && !String(dialog.value || '').trim()">{{ dialog.confirmText }}</button>
             </div>
@@ -79,7 +80,7 @@ export const UiHost = {
     onMounted(() => window.addEventListener('keydown', onKey));
     onUnmounted(() => window.removeEventListener('keydown', onKey));
     const runAction = (t) => { dismissToast(t.id); t.action.run(); };
-    return { toasts, dismissToast, dialog, ok, cancel, inputEl, runAction };
+    return { toasts, dismissToast, dialog, closeDialog, ok, cancel, inputEl, runAction };
   },
 };
 
@@ -160,7 +161,7 @@ export const UploadTray = {
 };
 
 export const PlayerBar = {
-  components: { Icon },
+  components: { Icon, Art },
   template: /*html*/`
     <Transition name="pop">
     <div v-if="player.current" class="fixed z-[150] left-0 right-0 bottom-[60px] md:bottom-0 border-t border-line glass">
@@ -168,8 +169,7 @@ export const PlayerBar = {
       <div class="md:hidden h-[2px] bg-line"><div class="h-full bg-accent" :style="{ width: pct + '%' }"></div></div>
       <div class="h-[64px] md:h-[80px] px-3 md:px-6 grid grid-cols-[1fr_auto] md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] items-center gap-3">
         <div class="flex items-center gap-3 min-w-0">
-          <img v-if="cover" :src="cover" alt="" class="w-11 h-11 md:w-12 md:h-12 rounded-lg object-cover shrink-0">
-          <div v-else class="w-11 h-11 md:w-12 md:h-12 rounded-lg bg-elevated grid place-items-center text-muted shrink-0"><Icon name="music" /></div>
+          <div class="w-[70px] md:w-[86px] aspect-video rounded-lg overflow-hidden shrink-0"><Art :file-id="player.current.cover_file_id" :w="240" /></div>
           <div class="min-w-0">
             <p class="font-medium truncate text-[13.5px]">{{ title }}</p>
             <p class="text-muted text-xs truncate">{{ player.source || 'Library' }}</p>
@@ -208,8 +208,7 @@ export const PlayerBar = {
     </Transition>`,
   setup() {
     const pct = computed(() => (player.duration ? (player.time / player.duration) * 100 : 0));
-    const cover = computed(() => player.current?.cover_file_id ? thumbUrl(player.current.cover_file_id, 240) : null);
     const title = computed(() => songTitle(player.current));
-    return { player, pct, cover, title, toggle, next, prev, seek, setVolume, toggleMute, toggleShuffle, cycleRepeat, stop, formatTime };
+    return { player, pct, title, toggle, next, prev, seek, setVolume, toggleMute, toggleShuffle, cycleRepeat, stop, formatTime };
   },
 };

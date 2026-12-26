@@ -7,10 +7,11 @@ use std::io::SeekFrom;
 use std::sync::LazyLock;
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
-use axum::Json;
 use axum::extract::multipart::Field;
 use axum::extract::{Multipart, Path, State};
 use axum::http::HeaderMap;
+use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use ctr::cipher::StreamCipher;
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -18,6 +19,7 @@ use serde_json::{Value, json};
 
 use crate::activity;
 use crate::auth::User;
+use crate::changes::Quiet;
 use crate::db::trove::usage;
 use crate::db::{all, one, scalar};
 use crate::error::{AppError, AppResult};
@@ -442,7 +444,7 @@ pub async fn upload(
     user: Result<User, AppError>,
     headers: HeaderMap,
     mut form: Multipart,
-) -> AppResult<Json<Value>> {
+) -> AppResult<Response> {
     // a session that ended during a long upload: say so, after the chunk has arrived
     let User(u) = match user {
         Ok(u) => u,
@@ -497,7 +499,7 @@ pub async fn upload_raw(
     q: Query,
     headers: HeaderMap,
     body: axum::body::Body,
-) -> AppResult<Json<Value>> {
+) -> AppResult<Response> {
     let offset = q.get("offset").map_or(Some(0), |v| v.parse::<u64>().ok()).ok_or_else(|| AppError::bad("Bad offset"))?;
     // without an offset the body is the whole file; with one, `last=1` marks the final chunk
     let last = q.get("last").map_or(q.get("offset").is_none(), |v| matches!(v, "1" | "true"));
@@ -538,6 +540,9 @@ pub async fn file_info(State(state): State<AppState>, User(u): User, Path(id): P
         .ok_or_else(|| AppError::not_found("File not found"))?;
     Ok(Json(json!({ "file": file })))
 }
+
+/// Upload bytes gathered before they are encrypted and written.
+const WRITE_BUF: usize = 256 * 1024;
 
 /// The most of a refused upload that is read and thrown away: a few of Trove's 16 MB chunks.
 const DRAIN_MAX: usize = 64 * 1024 * 1024;
@@ -595,7 +600,7 @@ async fn receive_chunk(
     filename: Option<String>,
     given_mime: Option<String>,
     mut src: Source<'_, '_>,
-) -> AppResult<Json<Value>> {
+) -> AppResult<Response> {
     // upload_id is used to build a path on disk, so it must be strictly validated
     if !UPLOAD_ID.is_match(&fields.upload_id) {
         return Err(AppError::bad("Missing or invalid upload id"));
@@ -667,6 +672,8 @@ async fn receive_chunk(
             out.set_len(offset).await?;
         }
         out.seek(SeekFrom::Start(offset)).await?;
+        // the network brings a few KB at a time: gathered here, so the disk sees few, larger writes
+        let mut buf = Vec::with_capacity(WRITE_BUF);
         let mut cipher = crypto::ctr_at(&state.cfg.key(), &crypto::iv_from_hex(&iv_hex), offset);
         let limit = left.saturating_sub(offset);
         let mut got = 0u64;
@@ -676,6 +683,8 @@ async fn receive_chunk(
                 Ok(None) => break,
                 Err(e) => {
                     // the connection dropped: what arrived is kept, so the upload can go on from there
+                    cipher.apply_keystream(&mut buf);
+                    out.write_all(&buf).await?;
                     out.flush().await?;
                     cut_off = true;
                     return Err(AppError::bad(e));
@@ -685,10 +694,15 @@ async fn receive_chunk(
             if got > limit {
                 return Err(AppError::bad("Storage quota exceeded").with("code", "QUOTA".into()));
             }
-            let mut buf = chunk.to_vec();
-            cipher.apply_keystream(&mut buf);
-            out.write_all(&buf).await?;
+            buf.extend_from_slice(&chunk);
+            if buf.len() >= WRITE_BUF {
+                cipher.apply_keystream(&mut buf);
+                out.write_all(&buf).await?;
+                buf.clear();
+            }
         }
+        cipher.apply_keystream(&mut buf);
+        out.write_all(&buf).await?;
         out.flush().await?;
         Ok(())
     }
@@ -705,7 +719,8 @@ async fn receive_chunk(
         return Err(e);
     }
     if fields.chunk_index < fields.total_chunks.saturating_sub(1) {
-        return Ok(Json(json!({ "success": true, "chunk": fields.chunk_index })));
+        // one row in the change log per file (its last chunk), not one per chunk
+        return Ok((Extension(Quiet), Json(json!({ "success": true, "chunk": fields.chunk_index }))).into_response());
     }
 
     // the last chunk: move into place
@@ -757,7 +772,7 @@ async fn receive_chunk(
     if matches!(key.as_deref(), Some("videos" | "xxx")) {
         downloader::probe_soon(state);
     }
-    Ok(Json(json!({ "success": true, "fileId": file_id })))
+    Ok(Json(json!({ "success": true, "fileId": file_id })).into_response())
 }
 
 // --- moving, renaming, trashing, sharing ---
@@ -898,6 +913,7 @@ pub async fn share(
     body: JsonBody,
 ) -> AppResult<Json<Value>> {
     let want = crate::js::truthy(body.get("is_shared"));
+    let _turn = state.jobs.locks.lock(&id).await;
     let (i, uid) = (id.clone(), u.id.clone());
     let row =
         state.db.call(move |c| Ok(one(c, "SELECT * FROM files WHERE id = ? AND owner_id = ? AND trashed_at IS NULL", [&i, &uid])?)).await?;
@@ -967,6 +983,7 @@ pub async fn save_content(
     if buf.len() > EDITABLE_MAX {
         return Err(AppError::too_large("Files larger than 5 MB can’t be edited here."));
     }
+    let _turn = state.jobs.locks.lock(&id).await;
     let (i, uid) = (id.clone(), u.id.clone());
     let f = state.db.call(move |c| Ok(own_file(c, &i, &uid)?)).await?.ok_or_else(|| AppError::not_found("File not found"))?;
     // optional conflict check: the client sends the size it loaded; refuse if it changed meanwhile
@@ -994,16 +1011,14 @@ pub async fn save_content(
         tracing::error!("saving {}: {e}", f.id);
         return Err(AppError::new(axum::http::StatusCode::INTERNAL_SERVER_ERROR, "Could not save the file"));
     }
-    let (fid, uid) = (f.id.clone(), u.id.clone());
-    state
-        .db
-        .tx(move |c| {
-            c.execute("UPDATE files SET size_bytes = ?, iv_hex = ? WHERE id = ?", params![new_size, iv_hex, fid])?;
-            usage::add(c, &uid, delta)?;
-            Ok(())
-        })
-        .await?;
+    let fid = f.id.clone();
+    let saved = state.db.tx(move |c| crate::trove::storage::set_contents(c, &fid, new_size, &iv_hex, None, None)).await?;
     thumbs::purge(&state.cfg, &f.owner_id, &f.id);
+    if saved.is_none() {
+        // deleted for good while it was being saved
+        let _ = std::fs::remove_file(&final_path);
+        return Err(AppError::not_found("File not found"));
+    }
     Ok(Json(json!({ "success": true, "size_bytes": new_size, "public_hash": f.public_hash })))
 }
 

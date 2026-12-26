@@ -155,9 +155,9 @@ pub async fn context(State(state): State<AppState>, mut req: Request, next: Next
         req.extensions_mut().insert(d);
     }
 
-    state.idle.begin();
+    let busy = state.idle.busy();
     let mut res = next.run(req).await;
-    state.idle.end();
+    drop(busy);
 
     let h = res.headers_mut();
     // sliding sessions: API calls with a day-old token (not media URLs) get a fresh one
@@ -340,6 +340,7 @@ pub async fn not_found(State(state): State<AppState>, method: Method, uri: axum:
 
 /// A blocking writer whose bytes become a streamed response body: for zips and backups, written on a
 /// blocking thread while the response goes out.
+#[derive(Clone)]
 pub struct BodyWriter(tokio::sync::mpsc::Sender<std::io::Result<Bytes>>);
 
 impl BodyWriter {
@@ -347,6 +348,11 @@ impl BodyWriter {
         let (tx, mut rx) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(8);
         let stream = futures_util::stream::poll_fn(move |cx| rx.poll_recv(cx));
         (Self(tx), axum::body::Body::from_stream(stream))
+    }
+
+    /// Break the download off, so the browser reports a failed one instead of keeping a cut file as whole.
+    pub fn fail(&self, why: &str) {
+        let _ = self.0.blocking_send(Err(std::io::Error::other(why.to_owned())));
     }
 }
 

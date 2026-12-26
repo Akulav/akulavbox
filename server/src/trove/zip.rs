@@ -55,17 +55,42 @@ pub fn unique_names(names: &[String]) -> Vec<String> {
 }
 
 fn write_all(cfg: &Config, entries: Vec<(FileRow, String)>, out: BodyWriter) -> zip::result::ZipResult<()> {
+    let mut zip = ZipWriter::new_stream(out.clone());
+    let done = add_files(cfg, entries, &mut zip);
+    if let Err(e) = &done {
+        // before `zip` is dropped: it closes the archive then, and a cut one would look whole
+        out.fail(&e.to_string());
+        return done;
+    }
+    zip.finish()?;
+    Ok(())
+}
+
+/// The options for an entry: compressed files are stored (a level is refused for those), others deflated fast.
+fn options(name: &str, size: i64) -> SimpleFileOptions {
+    let o = SimpleFileOptions::default().large_file(size > 0xF000_0000);
+    if STORED.is_match(name) {
+        o.compression_method(CompressionMethod::Stored)
+    } else {
+        o.compression_method(CompressionMethod::Deflated).compression_level(Some(1))
+    }
+}
+
+fn add_files<W: Write + std::io::Seek>(
+    cfg: &Config,
+    entries: Vec<(FileRow, String)>,
+    zip: &mut ZipWriter<W>,
+) -> zip::result::ZipResult<()> {
     let names = unique_names(&entries.iter().map(|e| e.1.clone()).collect::<Vec<_>>());
-    let mut zip = ZipWriter::new_stream(out);
     let key = cfg.key();
     let mut buf = vec![0u8; 256 * 1024];
+    let mut missing = Vec::new();
     for ((f, _), name) in entries.into_iter().zip(names) {
-        let path = disk_path_of(cfg, &f);
-        let Ok(mut src) = std::fs::File::open(&path) else { continue };
-        let method = if STORED.is_match(&name) { CompressionMethod::Stored } else { CompressionMethod::Deflated };
-        let opts =
-            SimpleFileOptions::default().compression_method(method).compression_level(Some(1)).large_file(f.size_bytes > 0xFFFF_FFFF);
-        zip.start_file(name, opts)?;
+        let Ok(mut src) = std::fs::File::open(disk_path_of(cfg, &f)) else {
+            missing.push(name);
+            continue;
+        };
+        zip.start_file(&*name, options(&name, f.size_bytes))?;
         let mut cipher = f.is_encrypted.then(|| crypto::ctr_at(&key, &f.iv(), 0));
         loop {
             let n = src.read(&mut buf)?;
@@ -78,7 +103,12 @@ fn write_all(cfg: &Config, entries: Vec<(FileRow, String)>, out: BodyWriter) -> 
             zip.write_all(&buf[..n])?;
         }
     }
-    zip.finish()?;
+    if !missing.is_empty() {
+        // said in the zip itself: nothing else reaches the person once the download has begun
+        tracing::warn!("zip download: {} files have no data on the disk", missing.len());
+        zip.start_file("_missing files.txt", options("txt", 0))?;
+        writeln!(zip, "The data of these files is missing on the server:\n\n{}", missing.join("\n"))?;
+    }
     Ok(())
 }
 
@@ -103,7 +133,9 @@ pub fn send(cfg: &Config, name: &str, entries: Vec<(FileRow, String)>) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use super::unique_names;
+    use std::io::{Cursor, Read, Write};
+
+    use super::{options, unique_names};
 
     #[test]
     fn names_are_made_unique_and_safe() {
@@ -111,5 +143,21 @@ mod tests {
         assert_eq!(n(&["a.jpg", "A.jpg", "a.jpg"]), ["a.jpg", "A (2).jpg", "a (3).jpg"]);
         assert_eq!(n(&["../x", "d/notes", "d/notes"]), ["_/x", "d/notes", "d/notes (2)"]);
         assert_eq!(n(&["..\\..\\x", "/etc/passwd", "a//b", ""]), ["_/_/x", "etc/passwd", "a/b", "untitled"]);
+    }
+
+    #[test]
+    fn stored_and_compressed_entries_can_both_be_written() {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for name in ["clip.mp4", "song.m4a", "note.txt"] {
+            zip.start_file(name, options(name, 5)).unwrap();
+            zip.write_all(b"hello").unwrap();
+        }
+        let mut read = zip::ZipArchive::new(zip.finish().unwrap()).unwrap();
+        assert_eq!(read.len(), 3);
+        for i in 0..3 {
+            let mut text = String::new();
+            read.by_index(i).unwrap().read_to_string(&mut text).unwrap();
+            assert_eq!(text, "hello");
+        }
     }
 }

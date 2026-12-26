@@ -43,6 +43,7 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   const file = data(await call('trove_write_text_file', { name: 'note.md', content: '# Note\nhello', folder_id: folder?.id }));
   const read = await call('trove_read_file', { file_id: file?.id });
   ok(folder?.id && file?.id && read?.content?.some((c) => c.type === 'text' && c.text.includes('hello')), 'Trove: make a folder, save a text file and read it back');
+  ok((await call('trove_videos_to_songs', { file_ids: ['nope'] }))?.isError === true, 'Trove: only the account’s own videos can be converted to songs');
   ok((await call('trove_read_file', { file_id: 'nope' }))?.isError === true, 'Trove: errors come back as tool errors, not crashes');
   const task = data(await call('tick_add_task', { title: 'Call the bank', due_date: '2026-12-01', priority: 'high', tags: ['admin'] }))?.task;
   const done = data(await call('tick_complete_task', { id: task?.id }))?.task;

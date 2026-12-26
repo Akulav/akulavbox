@@ -58,6 +58,25 @@ pub fn credentials(body: &JsonBody) -> AppResult<(String, String)> {
     Ok((username, password))
 }
 
+fn too_many(what: &str, wait: u64) -> AppError {
+    AppError::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        format!("Too many {what}. Try again in {wait} minute{}.", if wait == 1 { "" } else { "s" }),
+    )
+}
+
+/// The signed-in account's own password, asked again before a change: limited like a sign-in, so a
+/// session left open can't be used to guess it.
+pub async fn confirm_password(state: &AppState, user_id: &str, password: String, hash: String) -> AppResult<bool> {
+    let key = format!("confirm:{user_id}");
+    state.login_limits.attempt(&[&key]).map_err(|wait| too_many("wrong passwords", wait))?;
+    let ok = auth::verify_password(password, hash).await;
+    if ok {
+        state.login_limits.clear(&key);
+    }
+    Ok(ok)
+}
+
 /// Check a username and password: rate limited per address and per name, the same time for a name
 /// that doesn't exist, failures and successes in the activity log (`agent`: the browser or device).
 pub async fn sign_in(state: &AppState, ctx: &Ctx, username: &str, password: &str, agent: Option<String>) -> AppResult<Account> {
@@ -65,13 +84,7 @@ pub async fn sign_in(state: &AppState, ctx: &Ctx, username: &str, password: &str
     let ip_key = format!("ip:{}", ctx.ip);
     let user_key = format!("user:{}", username.to_lowercase());
     let limits = &state.login_limits;
-    let wait = limits.blocked(&ip_key).max(limits.blocked(&user_key));
-    if wait > 0 {
-        return Err(AppError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            format!("Too many failed sign-ins. Try again in {wait} minute{}.", if wait == 1 { "" } else { "s" }),
-        ));
-    }
+    limits.attempt(&[&ip_key, &user_key]).map_err(|wait| too_many("failed sign-ins", wait))?;
 
     let name = username.clone();
     let found = state.db.call(move |c| Ok(find_user(c, &name)?)).await?;
@@ -82,8 +95,6 @@ pub async fn sign_in(state: &AppState, ctx: &Ctx, username: &str, password: &str
         None => (None, false),
     };
     if !ok {
-        limits.fail(&ip_key);
-        limits.fail(&user_key);
         // the name as typed, so guesses at accounts that don't exist show up too
         let who = Who {
             id: user.as_ref().map(|u| u.id.clone()),
@@ -111,6 +122,7 @@ pub async fn sign_in(state: &AppState, ctx: &Ctx, username: &str, password: &str
     }
     let Some(user) = user else { return Err(AppError::unauthorized("Invalid credentials")) };
     limits.clear(&user_key);
+    limits.forgive(&ip_key);
     let (who, id) = (ctx.who(&user), user.id.clone());
     state
         .db

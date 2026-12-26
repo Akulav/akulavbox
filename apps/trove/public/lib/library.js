@@ -86,18 +86,35 @@ export function distinct(items, field) {
 /** Tile colors for people without a cover (creators, artists) */
 export const TINTS = ['#E8A33D', '#5fb3a1', '#6ea8e6', '#c78bd8', '#d0806b', '#60c798', '#e0655a'];
 
+/** Sort choices for tiles that hold items (creators, artists, collections, playlists) */
+export const TILE_SORTS = [['count', 'Most items'], ['name', 'Name'], ['size', 'Largest size'], ['longest', 'Longest']];
+/** The chosen order of a section's tiles, remembered on this device: { sort, order(list) } */
+export function useTileSort(storeKey, fallback = 'count') {
+  const saved = storage.read(`akulavTiles_${storeKey}`);
+  const sort = ref(TILE_SORTS.some(s => s[0] === saved) ? saved : fallback);
+  watch(sort, (v) => storage.write(`akulavTiles_${storeKey}`, v));
+  const by = {
+    count: (a, b) => b.count - a.count,
+    name: () => 0,
+    size: (a, b) => (b.bytes || 0) - (a.bytes || 0),
+    longest: (a, b) => (b.duration || 0) - (a.duration || 0),
+  };
+  return { sort, order: (list) => [...list].sort((a, b) => by[sort.value](a, b) || compareText(a.value, b.value)) };
+}
+
 /**
  * One entry per person (a video's creators, a song's artists) in a single pass:
- * { value, count, duration, newest (their most recently added item that `hasCover`), tint }, most items first.
+ * { value, count, duration, bytes, newest (their most recently added item that `hasCover`), tint }, most items first.
  */
 export function groupByPerson(items, hasCover = () => true) {
   const by = new Map();
   for (const it of items) for (const p of (it.participants || [])) {
     const k = p.toLowerCase();
     let g = by.get(k);
-    if (!g) by.set(k, g = { value: p, count: 0, duration: 0, newest: null });
+    if (!g) by.set(k, g = { value: p, count: 0, duration: 0, bytes: 0, newest: null });
     g.count++;
     g.duration += it.duration || 0;
+    g.bytes += it.size_bytes || 0;
     if (hasCover(it) && (!g.newest || String(it.created_at) > String(g.newest.created_at))) g.newest = it;
   }
   return [...by.values()].sort((a, b) => b.count - a.count || compareText(a.value, b.value)).map((g, i) => ({ ...g, tint: TINTS[i % TINTS.length] }));
@@ -156,7 +173,8 @@ export function useLibraryFilter(itemsRef, storeKey, defaultSort = 'added') {
       rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byTitle(a, b),
       longest: (a, b) => (b.duration || 0) - (a.duration || 0),
       shortest: (a, b) => ((!a.duration) - (!b.duration)) || (a.duration || 0) - (b.duration || 0),
-      size: (a, b) => (b.size_bytes || 0) - (a.size_bytes || 0),
+      size: (a, b) => (b.size_bytes || 0) - (a.size_bytes || 0) || byTitle(a, b),
+      smallest: (a, b) => (a.size_bytes || 0) - (b.size_bytes || 0) || byTitle(a, b),
       resolution: (a, b) => (Math.min(b.width || 0, b.height || 0) - Math.min(a.width || 0, a.height || 0)) || byTitle(a, b),
       recent: (a, b) => cmp(b.meta_updated_at && b.progress ? b.meta_updated_at : '', a.meta_updated_at && a.progress ? a.meta_updated_at : '') || byTitle(a, b),
     };

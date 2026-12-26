@@ -51,6 +51,7 @@
   <link rel="modulepreload" href="/lib/cdn.js">
   <link rel="modulepreload" href="/lib/trash.js">
   <link rel="modulepreload" href="/lib/lists.js">
+  <link rel="modulepreload" href="/lib/songs.js">
   <link rel="modulepreload" href="/components/Icon.js">
   <link rel="modulepreload" href="/components/Brand.js">
   <link rel="modulepreload" href="/components/Shell.js">
@@ -230,7 +231,7 @@
     .tile { --tint: rgb(var(--accent)); position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; isolation: isolate; cursor: pointer;
       border: 1px solid rgb(var(--line)); color: var(--tint);
       background: radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%), rgb(var(--surface) / .92); }
-    /* video covers are 16:9: creator and collection tiles in Videos keep their shape instead of cropping them square */
+    /* 16:9, the shape of video covers: creators and collections in Videos, artists and playlists in Music */
     .tile-wide { aspect-ratio: 16 / 9; }
     .tile-folder { --tint: rgb(var(--accent)); }
     .tile-system { --tint: rgb(var(--accent)); background: radial-gradient(120% 90% at 100% 100%, rgb(var(--accent) / .3), transparent 70%), rgb(var(--accent) / .08); border-color: rgb(var(--accent) / .35); }
@@ -318,6 +319,8 @@
     .lift:active { transform: translateY(-1px) scale(.995); }
     .zoom-media img { transition: transform .6s cubic-bezier(.2,.8,.2,1), opacity .2s; }
     .group:hover .zoom-media img { transform: scale(1.045); }
+    /* the blurred copy behind artwork that isn't 16:9 (components/Library.js Art); larger than the frame, so its soft edge stays outside */
+    .art-back { position: absolute; inset: -14%; width: 128%; height: 128%; max-width: none; object-fit: cover; filter: blur(16px) brightness(.62) saturate(1.25); }
     /* XXX section: covers stay blurred until you point at (or tab to) them */
     .blur-covers .zoom-media img { filter: blur(22px) saturate(.7); transition: transform .6s cubic-bezier(.2,.8,.2,1), opacity .2s, filter .2s; }
     .blur-covers .group:hover .zoom-media img, .blur-covers .group:focus-within .zoom-media img { filter: none; }

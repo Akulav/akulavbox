@@ -39,7 +39,8 @@ pub async fn status(State(state): State<AppState>, _u: User) -> Json<Value> {
 /// My recent downloads: ?kind=video|audio|xxx.
 pub async fn list(State(state): State<AppState>, User(u): User, q: Query) -> AppResult<Json<Value>> {
     let kind = q.get("kind").filter(|k| KIND_IDS.contains(k)).map(str::to_owned);
-    let rows = state.db.call(move |c| Ok(dl::list_jobs(c, &u.id, kind.as_deref())?)).await?;
+    let mut rows = state.db.call(move |c| Ok(dl::list_jobs(c, &u.id, kind.as_deref())?)).await?;
+    state.jobs.downloader.add_live(&mut rows);
     Ok(Json(json!(rows)))
 }
 
@@ -99,19 +100,33 @@ pub async fn add(State(state): State<AppState>, User(u): User, body: JsonBody) -
     Ok(Json(json!({ "success": true, "ids": ids })))
 }
 
-/// Save videos as songs in Music: { file_ids }. Same title, creator, tags and artwork.
+fn check_batch(files: &[String]) -> AppResult<()> {
+    if files.len() > dl::BATCH_MAX {
+        return Err(AppError::bad(format!("That’s more than {} videos. Convert them in smaller batches.", dl::BATCH_MAX)));
+    }
+    Ok(())
+}
+
+/// Save videos as songs in Music: { file_ids, delete_videos? }. Same title, creator, tags and artwork.
+/// `delete_videos` moves each video to the trash once its song is stored.
 pub async fn from_videos(State(state): State<AppState>, User(u): User, body: JsonBody) -> AppResult<Json<Value>> {
     let s = state.jobs.downloader.status();
     if !flag(&s, "convert") {
         return Err(not_ready(&s, "Converting needs ffmpeg, which isn’t available on this server."));
     }
     let files = id_strings(body.get("file_ids"));
-    let ids = state.db.tx(move |c| dl::add_conversions(c, &u.id, &files)).await?;
+    check_batch(&files)?;
+    let trash = body.get("delete_videos").and_then(Value::as_bool).unwrap_or(false);
+    let (ids, skipped) = state.db.tx(move |c| dl::add_conversions(c, &u.id, &files, trash)).await?;
     if ids.is_empty() {
-        return Err(AppError::bad("Pick one or more videos from your library."));
+        return Err(AppError::bad(if skipped > 0 {
+            "Those videos are already being saved as songs."
+        } else {
+            "Pick one or more videos from your library."
+        }));
     }
     state.jobs.downloader.kick();
-    Ok(Json(json!({ "success": true, "ids": ids })))
+    Ok(Json(json!({ "success": true, "ids": ids, "skipped": skipped })))
 }
 
 /// Trim one of my videos or songs: { file_id, start, end (seconds), exact?, copy? }.
@@ -135,6 +150,7 @@ pub async fn av1(State(state): State<AppState>, User(u): User, body: JsonBody) -
         return Err(not_ready(&s, "Converting to AV1 needs ffmpeg with an AV1 encoder, which isn’t available on this server."));
     }
     let files = id_strings(body.get("file_ids"));
+    check_batch(&files)?;
     let (ids, skipped) = state.db.tx(move |c| dl::add_av1(c, &u.id, &files)).await?;
     if ids.is_empty() {
         return Err(AppError::bad(if skipped > 0 {

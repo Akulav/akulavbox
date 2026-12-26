@@ -25,6 +25,36 @@ function whenNearView(el, fn) {
 }
 
 /**
+ * Music artwork in the 16:9 frame that video covers have, so songs and videos look alike side by side.
+ * It adapts to the picture: a wide one (a video's cover) fills the frame; a square album cover is shown
+ * whole, over a blurred copy of itself, instead of being cut to a strip.
+ */
+export const Art = {
+  components: { Icon },
+  props: { fileId: String, w: { type: Number, default: 480 }, icon: { type: String, default: 'music' }, iconSize: { type: Number, default: 17 } },
+  template: /*html*/`
+    <div class="relative w-full h-full overflow-hidden bg-elevated">
+      <img v-if="whole" :src="src" alt="" aria-hidden="true" draggable="false" class="art-back">
+      <img v-if="src && !failed" :src="src" loading="lazy" decoding="async" alt="" draggable="false"
+           class="relative w-full h-full transition-opacity duration-200" :class="[whole ? 'object-contain' : 'object-cover', loaded ? 'opacity-100' : 'opacity-0']"
+           @load="onLoad" @error="failed = true">
+      <span v-else class="w-full h-full grid place-items-center text-faint"><Icon :name="icon" :size="iconSize" /></span>
+    </div>`,
+  setup(props) {
+    const src = computed(() => (props.fileId ? thumbUrl(props.fileId, props.w) : ''));
+    const loaded = ref(false), failed = ref(false), whole = ref(false);
+    watch(src, () => { loaded.value = failed.value = whole.value = false; });
+    function onLoad(e) {
+      const img = e.target;
+      // 4:3 (what older video covers are) still fills the frame well; anything squarer is shown whole
+      whole.value = img.naturalWidth / (img.naturalHeight || 1) < 1.3;
+      loaded.value = true;
+    }
+    return { src, loaded, failed, whole, onLoad };
+  },
+};
+
+/**
  * Lazy thumbnail: a placeholder until it scrolls near the viewport, then the
  * server-made preview fades in. Falls back to an icon when there's no preview.
  */

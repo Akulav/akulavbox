@@ -35,11 +35,12 @@ pub struct Jobs {
     /// Photos made into thumbnails at once (each holds its file and its decoded pixels).
     pub thumbs: Semaphore,
     pub downloader: downloader::Downloader,
+    pub locks: storage::FileLocks,
 }
 
 impl Jobs {
     pub fn new(cfg: &crate::config::Config) -> Self {
-        Self { thumbs: Semaphore::new(2), downloader: downloader::Downloader::new(cfg) }
+        Self { thumbs: Semaphore::new(2), downloader: downloader::Downloader::new(cfg), locks: storage::FileLocks::default() }
     }
 }
 

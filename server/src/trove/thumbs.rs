@@ -94,10 +94,15 @@ pub async fn get(state: &AppState, f: &FileRow, width: u32) -> Option<(Vec<u8>, 
     let dir = state.cfg.thumbs_dir.join(segment(&f.owner_id));
     tokio::fs::create_dir_all(&dir).await.ok()?;
     let key = state.cfg.key();
-    for (w, jpeg) in WIDTHS.iter().zip(&made.sizes) {
-        tokio::fs::write(cache_path(&state.cfg, &f.owner_id, &f.id, *w), crypto::seal_with_iv(&key, jpeg)).await.ok()?;
+    let mut asked = None;
+    for (w, jpeg) in WIDTHS.into_iter().zip(made.sizes) {
+        // a thumbnail that couldn't be kept (a full disk) is still shown, and made again next time
+        let _ = tokio::fs::write(cache_path(&state.cfg, &f.owner_id, &f.id, w), crypto::seal_with_iv(&key, &jpeg)).await;
+        if w == width {
+            asked = Some((jpeg, "image/jpeg"));
+        }
     }
-    cached(&state.cfg, f, width).await
+    asked
 }
 
 struct Made {
@@ -123,10 +128,11 @@ fn make_all(src: &[u8]) -> Option<Made> {
     // down to the largest size once; the smaller ones come from those few pixels
     let top = WIDTHS[WIDTHS.len() - 1];
     let mut resizer = fir::Resizer::new();
-    let base = fit(&mut resizer, rgb, top)?;
+    let base = fit(&mut resizer, &rgb, top)?.unwrap_or(rgb);
     let mut sizes = Vec::with_capacity(WIDTHS.len());
     for w in WIDTHS {
-        let scaled = if w == top { base.clone() } else { fit(&mut resizer, base.clone(), w)? };
+        let smaller = fit(&mut resizer, &base, w)?;
+        let scaled = smaller.as_ref().unwrap_or(&base);
         let quality = if w <= 240 { 72 } else { 78 };
         let (sw, sh) = (u16::try_from(scaled.width()).ok()?, u16::try_from(scaled.height()).ok()?);
         let mut out = Vec::new();
@@ -146,13 +152,14 @@ fn fitted(w: u32, h: u32, width: u32) -> Option<(u32, u32)> {
     Some((px(w), px(h)))
 }
 
-/// Fit inside width × 3·width, never enlarging (bilinear, like `image`'s Triangle filter).
-fn fit(resizer: &mut fir::Resizer, img: RgbImage, width: u32) -> Option<RgbImage> {
-    let Some((nw, nh)) = fitted(img.width(), img.height(), width) else { return Some(img) };
+/// Fit inside width × 3·width (bilinear, like `image`'s Triangle filter): Some(None) when the image
+/// already does.
+fn fit(resizer: &mut fir::Resizer, img: &RgbImage, width: u32) -> Option<Option<RgbImage>> {
+    let Some((nw, nh)) = fitted(img.width(), img.height(), width) else { return Some(None) };
     let mut dst = RgbImage::new(nw, nh);
     let opts = fir::ResizeOptions::new().resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Bilinear));
-    resizer.resize(&img, &mut dst, &opts).ok()?;
-    Some(dst)
+    resizer.resize(img, &mut dst, &opts).ok()?;
+    Some(Some(dst))
 }
 
 /// Store a thumbnail the browser made (formats the server can't read).

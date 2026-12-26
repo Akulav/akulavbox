@@ -23,19 +23,21 @@ export function dismissToast(id) {
 }
 
 // ---- Dialogs (replace window.alert / confirm / prompt) ----
-export const dialog = reactive({ open: false, kind: 'confirm', title: '', message: '', value: '', placeholder: '', confirmText: 'OK', cancelText: 'Cancel', danger: false, inputType: 'text', resolve: null });
+export const dialog = reactive({ open: false, kind: 'confirm', title: '', message: '', value: '', placeholder: '', confirmText: 'OK', cancelText: 'Cancel', altText: '', danger: false, inputType: 'text', resolve: null });
 
 function openDialog(opts) {
   if (dialog.resolve) dialog.resolve(dialog.kind === 'prompt' ? null : false);
   return new Promise((resolve) => {
     Object.assign(dialog, {
-      title: '', message: '', value: '', placeholder: '', confirmText: 'OK', cancelText: 'Cancel', danger: false, inputType: 'text',
+      title: '', message: '', value: '', placeholder: '', confirmText: 'OK', cancelText: 'Cancel', altText: '', danger: false, inputType: 'text',
       ...opts, open: true, resolve,
     });
   });
 }
 
 export const confirmDialog = (opts) => openDialog({ kind: 'confirm', confirmText: 'Confirm', ...opts });
+/** A question with two ways to go on: resolves 'yes' (confirmText), 'alt' (altText) or null (cancelled). */
+export const chooseDialog = async (opts) => { const r = await openDialog({ kind: 'choose', ...opts }); return r === true ? 'yes' : r || null; };
 export const promptDialog = (opts) => openDialog({ kind: 'prompt', confirmText: 'Save', ...opts });
 
 export function closeDialog(result) {

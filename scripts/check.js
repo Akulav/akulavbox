@@ -159,6 +159,15 @@ async function main() {
         body: new URLSearchParams({ token, folders: folder.data.id, files: txt.data.fileId }).toString() });
       const zipBuf = Buffer.from(await zip.arrayBuffer());
       ok(zip.status === 200 && zipBuf.subarray(0, 2).toString() === 'PK', 'download a selection as zip');
+      // media is stored as it is in the zip (already compressed), so its bytes are in there
+      const clips2 = [crypto.randomBytes(300 * 1024), crypto.randomBytes(9000)];
+      const clipIds = [];
+      for (const [i, b] of clips2.entries()) clipIds.push((await upload(b, ['clip.mp4', 'song.m4a'][i], null)).data.fileId);
+      const media = await api('/api/zip', { method: 'POST', raw: true, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token, files: clipIds.join(',') }).toString() });
+      const mediaBuf = Buffer.from(await media.arrayBuffer());
+      ok(media.status === 200 && clips2.every(b => mediaBuf.includes(b)), 'a zip of videos and songs holds all of them', `${mediaBuf.length} bytes`);
+      for (const id of clipIds) await api(`/api/files/${id}`, { method: 'DELETE' });
+      await api('/api/trash/delete', { method: 'POST', body: { files: clipIds } });
 
       console.log('\nTrash');
       const before = (await api('/api/user/profile')).data.used_bytes;
@@ -264,6 +273,27 @@ async function main() {
       jobs = await waitJobs('audio');
       ok(jobs[0].error === 'Already in your music', 'converting the same video twice is skipped');
       ok((await api('/api/downloads/from-videos', { method: 'POST', body: { file_ids: ['not-mine'] } })).status === 400, 'only your own videos can be converted');
+      ok(shownList.total_bytes > 0, 'playlists list their size', JSON.stringify(shownList));
+
+      // many at once, each video moving to the trash after its song
+      const mass = [];
+      for (const n of [1, 2, 3]) mass.push((await upload(crypto.randomBytes(20 * 1024), `mass ${n}.mp4`, (await api('/api/library/folder/videos')).data.id)).data.fileId);
+      const many = await api('/api/downloads/from-videos', { method: 'POST', body: { file_ids: [...mass, mass[0], second.id], delete_videos: true } });
+      ok(many.data.ids.length === 4 && many.data.skipped === 0, 'convert several videos at once (one listed twice counts once)', JSON.stringify(many.data));
+      jobs = await waitJobs('audio');
+      const manyJobs = jobs.filter(j => many.data.ids.includes(j.id));
+      ok(manyJobs.length === 4 && manyJobs.every(j => j.status === 'done' && /in the trash/.test(j.error)), 'every one is a song', JSON.stringify(manyJobs));
+      const left = (await api('/api/library/videos')).data.items.map(x => x.id);
+      const inTrash = (await api('/api/trash')).data.files.map(x => x.id);
+      ok([...mass, second.id].every(id => !left.includes(id) && inTrash.includes(id)), 'and its video is in the trash, not deleted');
+      ok((await api('/api/trash/restore', { method: 'POST', body: { files: [second.id] } })).data.restored === 1, 'from where it can be restored');
+      const songsNow = (await api('/api/music/songs')).data.songs;
+      ok(manyJobs.every(j => songsNow.some(s => s.id === j.file_id)), 'the songs stay');
+      const gone = [...mass, mass[0]];
+      const usedMass = (await api('/api/user/profile')).data.used_bytes;
+      ok((await api('/api/trash/delete', { method: 'POST', body: { files: gone } })).data.deleted === 3, 'delete several for good at once');
+      ok((await api('/api/user/profile')).data.used_bytes === usedMass - 3 * 20 * 1024, 'storage used follows');
+      ok(!mass.some(id => fs.existsSync(path.join(tmp, 'box', 'users', 'admin-uuid-0000', `${id}.enc`))), 'and their data is gone from the disk');
 
       console.log('\nTrim');
       ok((await api('/api/downloads/trim', { method: 'POST', body: { file_id: second.id, start: 10, end: 5 } })).status === 400, 'an end before the start is refused');
@@ -512,6 +542,10 @@ async function main() {
       const ren = await api('/api/user/username', { method: 'PATCH', body: { username: 'checker2', password: 'secret456' } });
       ok(ren.status === 200 && ren.data.token && (await api('/api/user/profile')).data.username === 'checker2', 'change my username; this session keeps working');
       ok((await api('/api/login', { method: 'POST', body: { username: 'checker2', password: 'secret456' }, auth: false })).status === 200 && (await api('/api/login', { method: 'POST', body: { username: 'checker', password: 'secret456' }, auth: false })).status === 401, 'sign in with the new name, not the old one');
+      const guesses = [];
+      for (let i = 0; i < 11; i++) guesses.push((await api('/api/user/username', { method: 'PATCH', body: { username: 'checker3', password: `guess ${i}` } })).status);
+      ok(guesses[0] === 400 && guesses.includes(429), 'guessing the current password is rate limited', guesses.join(','));
+      ok((await api('/api/user/username', { method: 'PATCH', body: { username: 'checker3', password: 'secret456' } })).status === 429, 'also for the right one, until the wait is over');
       token = adminToken;
       ok((await api(`/api/admin/users/${u.data.id}/username`, { method: 'PATCH', body: { username: 'admin' } })).status === 400, 'an admin can’t rename an account to a taken name');
       ok((await api(`/api/admin/users/${u.data.id}/username`, { method: 'PATCH', body: { username: 'checker' } })).status === 200 && (await api('/api/admin/users/nobody/username', { method: 'PATCH', body: { username: 'x' } })).status === 404, 'an admin renames an account');

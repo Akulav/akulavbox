@@ -2,8 +2,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import Icon from './Icon.js';
 import { api, session, formatBytes } from '../lib/api.js';
 import { toast } from '../lib/ui.js';
+import { ACTIVE } from '../lib/songs.js';
 
-const ACTIVE = ['queued', 'probing', 'downloading', 'encode_wait', 'converting', 'processing'];
 const STATUS_LABEL = { queued: 'Waiting', probing: 'Reading link…', downloading: 'Downloading', encode_wait: 'Downloaded, waiting to shrink', converting: 'Shrinking to AV1', processing: 'Saving…', done: 'Added', error: 'Failed', cancelled: 'Cancelled', expanded: 'Playlist' };
 let statusCache = null;
 
@@ -92,12 +92,12 @@ export default {
       const parts = [];
       const working = n(['probing', 'downloading']), shrinking = n(['encode_wait', 'converting']), waiting = n(['queued']);
       if (working) parts.push(`${working} downloading`);
-      if (shrinking) parts.push(`${shrinking} shrinking to AV1`);
+      if (shrinking) parts.push(props.kind === 'audio' ? `${shrinking} converting` : `${shrinking} shrinking to AV1`);
       if (waiting) parts.push(`${waiting} waiting`);
       return parts.length && (waiting || working + shrinking > 1) ? parts.join(' · ') + '. They keep going if you close this page.' : '';
     });
     const isConversion = (j) => j.url.startsWith('akulavbox:');
-    const hostOf = (u) => { if (u.startsWith('akulavbox:trim/')) return 'trim of your video'; if (u.startsWith('akulavbox:av1/')) return 'conversion to AV1'; if (u.startsWith('akulavbox:')) return 'from your video'; try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+    const hostOf = (u) => { if (u.startsWith('akulavbox:trim/')) return props.kind === 'audio' ? 'trim of your song' : 'trim of your video'; if (u.startsWith('akulavbox:av1/')) return 'conversion to AV1'; if (u.startsWith('akulavbox:')) return 'from your video'; try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
     const needsCookies = (j) => /Trove settings → Link downloads/.test(j.error || '');
     const label = (j) => {
       if (j.status === 'downloading') {
@@ -119,14 +119,26 @@ export default {
           if (j.status === 'done' && !doneSeen.has(j.id)) { if (jobs.value.some(x => x.id === j.id && active(x))) finished = true; doneSeen.add(j.id); }
         }
         jobs.value = list;
-        if (finished) emit('finished');
+        tellFinished(finished);
       } catch (e) { /* keep showing what we had */ }
       schedule();
     }
+    // The page reloads its library on `finished`: while a long queue lands items one after another, every
+    // few seconds is enough, and once more when the last one is in.
+    let landed = false, told = 0;
+    function tellFinished(finished) {
+      landed = landed || finished;
+      if (!landed || (jobs.value.some(active) && Date.now() - told < 6000)) return;
+      landed = false;
+      told = Date.now();
+      emit('finished');
+    }
     function schedule() {
       clearTimeout(timer);
-      // a hidden tab checks in less often: a long playlist or AV1 encode can run for hours
-      if (alive && jobs.value.some(active)) timer = setTimeout(refresh, document.hidden ? 10000 : 1200);
+      const open = jobs.value.filter(active).length;
+      // a hidden tab checks in less often (a long playlist or AV1 encode can run for hours), and so does a
+      // very long queue, whose list is large
+      if (alive && open) timer = setTimeout(refresh, document.hidden ? 10000 : Math.min(6000, 1200 + open * 5));
     }
 
     async function submit() {

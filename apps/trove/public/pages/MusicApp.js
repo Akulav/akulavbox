@@ -1,18 +1,21 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import Icon from '../components/Icon.js';
-import { api, fileUrl, formatBytes, refreshAccount } from '../lib/api.js';
+import { api, formatBytes, downloadFiles, refreshAccount } from '../lib/api.js';
 import { toast, confirmDialog, promptDialog, attempt } from '../lib/ui.js';
 import { uploadMany, uploadFile } from '../lib/upload.js';
 import { player, playQueue, playList, toggle, songTitle, forget, positionOf, previewRange } from '../lib/player.js';
 import TrimPanel from '../components/Trim.js';
-import { MetaEditor, LibraryFilters, Stars } from '../components/Library.js';
+import { Art, MetaEditor, LibraryFilters, Stars } from '../components/Library.js';
 import Downloads from '../components/Downloads.js';
-import { useLibraryFilter, systemFolder, formatDuration, thumbUrl, groupByPerson } from '../lib/library.js';
+import { useLibraryFilter, systemFolder, formatDuration, groupByPerson, TILE_SORTS, useTileSort } from '../lib/library.js';
 import { useRenderLimit, useSelection } from '../lib/lists.js';
 import { moveToTrash } from '../lib/trash.js';
 
+// artists and playlists are laid out like Videos' creators and collections: same tiles, same size
+const TILE_GRID = 'grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 stagger';
+
 export default {
-  components: { Icon, MetaEditor, LibraryFilters, Stars, Downloads, TrimPanel },
+  components: { Icon, Art, MetaEditor, LibraryFilters, Stars, Downloads, TrimPanel },
   template: /*html*/`
     <div>
       <!-- Header -->
@@ -30,6 +33,7 @@ export default {
             <Icon name="search" :size="16" class="absolute left-3 top-1/2 -translate-y-1/2 text-faint pointer-events-none" />
             <input v-model="search" type="search" :placeholder="homeTab === 'artists' ? 'Search artists' : 'Search playlists'" class="input pl-9">
           </div>
+          <select v-if="view === 'home' && (homeTab === 'artists' ? artists : playlists).length > 1" v-model="tileSort" class="input w-auto" aria-label="Sort by"><option v-for="s in TILE_SORTS" :key="s[0]" :value="s[0]">{{ s[1] }}</option></select>
           <div class="flex flex-wrap gap-2 ml-auto">
             <button v-if="view !== 'home' && songs.length" class="btn" :class="selecting ? '!border-accent text-accent' : ''" @click="toggleSelecting"><Icon name="check" :size="16" />{{ selecting ? 'Done' : 'Select' }}</button>
             <button v-if="view !== 'home' && filteredSongs.length" class="btn" @click="playAll(true)"><Icon name="shuffle" :size="16" /><span class="hidden sm:inline">Shuffle</span></button>
@@ -60,9 +64,9 @@ export default {
           <p class="title text-lg mb-1">No artists yet</p>
           <p class="text-muted text-[13.5px] max-w-md mx-auto">Artists come from your songs’ details. Downloads and songs saved from videos fill them in for you.</p>
         </div>
-        <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 stagger">
-          <button v-for="a in shownArtists" :key="a.name" class="group tile lift text-left" :class="a.cover ? 'tile-media tile-cap-on' : ''" :style="a.cover ? '' : { '--tint': a.tint }" :title="a.name" @click="openArtist(a.name)">
-            <div v-if="a.cover" class="absolute inset-0 zoom-media"><img :src="thumbUrl(a.cover, 480)" loading="lazy" alt="" class="w-full h-full object-cover"></div>
+        <div v-else :class="TILE_GRID">
+          <button v-for="a in shownArtists" :key="a.name" class="group tile tile-wide lift text-left" :class="a.cover ? 'tile-media tile-cap-on' : ''" :style="a.cover ? '' : { '--tint': a.tint }" :title="a.name" @click="openArtist(a.name)">
+            <div v-if="a.cover" class="absolute inset-0 zoom-media"><Art :file-id="a.cover" /></div>
             <template v-else>
               <Icon name="user" size="100%" :stroke="1.25" class="tile-mark" />
               <span class="tile-count">{{ a.name.charAt(0).toUpperCase() }}</span>
@@ -73,7 +77,7 @@ export default {
             </span>
             <div class="tile-cap">
               <p class="truncate text-[13.5px] font-semibold leading-tight">{{ a.name }}</p>
-              <p class="text-[11px] leading-tight mt-0.5 tile-sub truncate">{{ a.count }} song{{ a.count === 1 ? '' : 's' }}<template v-if="a.duration"> · {{ formatDuration(a.duration) }}</template></p>
+              <p class="text-[11px] leading-tight mt-0.5 tile-sub truncate">{{ a.count }} song{{ a.count === 1 ? '' : 's' }}<template v-if="tileSort === 'size'"> · {{ formatBytes(a.bytes) }}</template><template v-else-if="a.duration"> · {{ formatDuration(a.duration) }}</template></p>
             </div>
           </button>
         </div>
@@ -82,23 +86,23 @@ export default {
 
       <!-- HOME: playlists -->
       <template v-else-if="view === 'home'">
-        <div v-if="filteredPlaylists.length" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-x-4 gap-y-6 stagger">
-          <div v-for="p in filteredPlaylists" :key="p.id" class="group cursor-pointer" @click="openPlaylist(p)">
-            <div class="relative aspect-square rounded-xl overflow-hidden bg-elevated lift zoom-media">
-              <img v-if="p.display_cover_id" :src="thumbUrl(p.display_cover_id, 480)" loading="lazy" alt="" class="w-full h-full object-cover">
-              <div v-else class="w-full h-full grid place-items-center text-faint"><Icon name="disc" :size="44" :stroke="1.25" /></div>
-              <div class="absolute bottom-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 touch-show translate-y-1 group-hover:translate-y-0 transition">
-                <button class="w-10 h-10 rounded-full bg-black/55 backdrop-blur text-white grid place-items-center shadow-lg hover:bg-black/70"
-                        @click.stop="playPlaylist(p, true)" :title="'Shuffle ' + p.title" :aria-label="'Shuffle ' + p.title"><Icon name="shuffle" :size="16" /></button>
-                <button class="w-10 h-10 rounded-full bg-accent text-accent-fg grid place-items-center shadow-lg"
-                        @click.stop="playPlaylist(p)" :title="'Play ' + p.title" :aria-label="'Play ' + p.title"><Icon name="play" :size="16" class="translate-x-[1px]" /></button>
-              </div>
-              <button class="absolute top-2 right-2 w-8 h-8 rounded-full grid place-items-center bg-black/45 backdrop-blur text-white opacity-0 group-hover:opacity-100 focus:opacity-100 touch-show"
-                      @click.stop="openMenu($event, { type: 'playlist', item: p })"><Icon name="more" :size="17" /></button>
-              <span v-if="p.is_favorite" class="absolute top-2 left-2 w-8 h-8 rounded-full grid place-items-center bg-black/45 text-accent"><Icon name="star-fill" :size="15" /></span>
+        <div v-if="filteredPlaylists.length" :class="TILE_GRID">
+          <div v-for="p in filteredPlaylists" :key="p.id" class="group tile tile-wide lift" :class="p.display_cover_id ? 'tile-media tile-cap-on' : 'tile-folder'" :title="p.title" @click="openPlaylist(p)">
+            <div v-if="p.display_cover_id" class="absolute inset-0 zoom-media"><Art :file-id="p.display_cover_id" /></div>
+            <template v-else>
+              <Icon name="disc" size="100%" :stroke="1.25" class="tile-mark" />
+              <span class="tile-count">{{ p.song_count }}</span>
+            </template>
+            <span v-if="p.is_favorite" class="absolute z-[3] top-2 left-2 w-7 h-7 rounded-full grid place-items-center bg-black/45 text-accent"><Icon name="star-fill" :size="14" /></span>
+            <span class="absolute z-[3] bottom-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 touch-show transition-opacity">
+              <button class="w-8 h-8 rounded-full bg-black/55 backdrop-blur text-white grid place-items-center" @click.stop="playPlaylist(p, true)" :aria-label="'Shuffle ' + p.title"><Icon name="shuffle" :size="14" /></button>
+              <button class="w-8 h-8 rounded-full bg-accent text-accent-fg grid place-items-center" @click.stop="playPlaylist(p)" :aria-label="'Play ' + p.title"><Icon name="play" :size="13" class="translate-x-[1px]" /></button>
+            </span>
+            <div class="tile-cap">
+              <p class="truncate text-[13.5px] font-semibold leading-tight">{{ p.title }}</p>
+              <p class="text-[11px] leading-tight mt-0.5 tile-sub truncate">{{ p.song_count }} song{{ p.song_count === 1 ? '' : 's' }}<template v-if="tileSort === 'size'"> · {{ formatBytes(p.total_bytes) }}</template><template v-else-if="p.total_duration"> · {{ formatDuration(p.total_duration) }}</template></p>
             </div>
-            <p class="mt-2.5 font-medium text-[14px] truncate">{{ p.title }}</p>
-            <p class="text-xs text-muted">{{ p.song_count }} song{{ p.song_count === 1 ? '' : 's' }}<template v-if="p.total_duration"> · {{ formatDuration(p.total_duration) }}</template></p>
+            <button class="tile-more" @click.stop="openMenu($event, { type: 'playlist', item: p })" :aria-label="'Actions for ' + p.title"><Icon name="more" :size="16" /></button>
           </div>
         </div>
         <p v-if="!playlists.length && !loading" class="text-muted text-[13.5px] mt-6">Playlists you create appear here. Upload music first, then group songs into playlists.</p>
@@ -132,8 +136,7 @@ export default {
               </template>
             </button>
             <div class="flex items-center gap-3 min-w-0">
-              <img v-if="s.cover_file_id" :src="thumbUrl(s.cover_file_id, 240)" loading="lazy" alt="" class="w-10 h-10 rounded-md object-cover shrink-0">
-              <span v-else class="w-10 h-10 rounded-md bg-elevated grid place-items-center text-faint shrink-0"><Icon name="music" :size="17" /></span>
+              <div class="w-[72px] aspect-video rounded-md overflow-hidden shrink-0"><Art :file-id="s.cover_file_id" :w="240" /></div>
               <div class="min-w-0">
                 <p class="truncate text-[14px]" :class="isCurrent(s) ? 'text-accent font-medium' : ''">{{ songTitle(s) }}</p>
                 <p v-if="s.participants.length || s.series || s.tags.length" class="truncate text-[12.5px] text-muted">
@@ -142,7 +145,7 @@ export default {
                 </p>
               </div>
             </div>
-            <span class="hidden md:flex items-center justify-end gap-2 text-muted text-[13px] tabular-nums"><Stars v-if="s.rating" :model-value="s.rating" :size="11" readonly />{{ s.duration ? formatDuration(s.duration) : formatBytes(s.size_bytes) }}</span>
+            <span class="hidden md:flex items-center justify-end gap-2 text-muted text-[13px] tabular-nums"><Stars v-if="s.rating" :model-value="s.rating" :size="11" readonly />{{ s.duration && !bySize ? formatDuration(s.duration) : formatBytes(s.size_bytes) }}</span>
             <button class="icon-btn md:opacity-0 group-hover:opacity-100 focus:opacity-100" @click.stop="openMenu($event, { type: 'song', item: s })" :aria-label="'Actions for ' + songTitle(s)"><Icon name="more" :size="18" /></button>
           </li>
         </ol>
@@ -156,6 +159,7 @@ export default {
             <button class="menu-item" @click="run(p => playPlaylist(p))"><Icon name="play" :size="14" />Play</button>
             <button class="menu-item" @click="run(p => playPlaylist(p, true))"><Icon name="shuffle" :size="16" />Shuffle</button>
             <button class="menu-item" @click="run(toggleFavorite)"><Icon :name="menu.item.is_favorite ? 'star-fill' : 'star'" :size="16" />{{ menu.item.is_favorite ? 'Remove from favorites' : 'Add to favorites' }}</button>
+            <button v-if="menu.item.song_count" class="menu-item" @click="run(downloadPlaylist)"><Icon name="download" :size="16" />Download all</button>
             <button class="menu-item" @click="run(p => pickCover('playlist', p))"><Icon name="image" :size="16" />Change cover</button>
             <button class="menu-item" @click="run(renamePlaylist)"><Icon name="pencil" :size="16" />Rename</button>
             <div class="menu-sep"></div>
@@ -166,6 +170,7 @@ export default {
             <button class="menu-item" @click="run(s => pickCover('song', s))"><Icon name="image" :size="16" />Set artwork</button>
             <button v-if="canTrim" class="menu-item" @click="run(s => trimSong = s)"><Icon name="zoom-out" :size="16" />Trim</button>
             <button class="menu-item" @click="menu = { ...menu, type: 'add' }"><Icon name="list-music" :size="16" />Add to playlist<Icon name="chevron-right" :size="15" class="ml-auto text-faint" /></button>
+            <button class="menu-item" @click="run(s => downloadFiles([s.id]))"><Icon name="download" :size="16" />Download</button>
             <div class="menu-sep"></div>
             <button v-if="view === 'playlist'" class="menu-item" @click="run(removeFromPlaylist)"><Icon name="x" :size="16" />Remove from playlist</button>
             <button v-else class="menu-item danger" @click="run(deleteSong)"><Icon name="trash" :size="16" />Move to trash</button>
@@ -200,8 +205,7 @@ export default {
               <li v-for="s in shownAddable" :key="s.id">
                 <label class="flex items-center gap-3 px-3 h-12 rounded-lg hover:bg-elevated cursor-pointer">
                   <input type="checkbox" class="checkbox" :value="s.id" v-model="adder.selected">
-                  <img v-if="s.cover_file_id" :src="thumbUrl(s.cover_file_id, 240)" alt="" loading="lazy" decoding="async" class="w-8 h-8 rounded object-cover">
-                  <span v-else class="w-8 h-8 rounded bg-elevated grid place-items-center text-faint"><Icon name="music" :size="15" /></span>
+                  <div class="w-[57px] aspect-video rounded overflow-hidden shrink-0"><Art :file-id="s.cover_file_id" :w="240" :icon-size="15" /></div>
                   <span class="truncate text-[13.5px]">{{ songTitle(s) }}</span>
                 </label>
               </li>
@@ -220,9 +224,10 @@ export default {
 
       <Transition name="pop">
         <div v-if="selected.length" class="fixed z-[170] left-1/2 -translate-x-1/2 bottom-[150px] md:bottom-[104px] panel glass flex items-center gap-1 p-1.5 pl-4 max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar">
-          <span class="text-[13.5px] font-medium mr-2 whitespace-nowrap">{{ selected.length }} selected</span>
+          <span class="text-[13.5px] font-medium mr-2 whitespace-nowrap">{{ selected.length }} selected<span class="text-muted font-normal"> · {{ formatBytes(selectedBytes) }}</span></span>
           <button class="btn btn-ghost btn-sm" @click="selected = selected.length === filteredSongs.length ? [] : filteredSongs.map(s => s.id)">{{ selected.length === filteredSongs.length ? 'None' : 'All' }}</button>
           <button class="btn btn-ghost btn-sm" @click="playSelected" title="Play the selection"><Icon name="play" :size="14" /><span class="hidden sm:inline">Play</span></button>
+          <button class="btn btn-ghost btn-sm" @click="downloadSelected" :title="selected.length > 1 ? 'Download as one zip' : 'Download'"><Icon name="download" :size="15" /><span class="hidden sm:inline">Download</span></button>
           <button class="btn btn-ghost btn-sm" @click="editors = songs.filter(s => isSel(s.id))"><Icon name="pencil" :size="15" /><span class="hidden sm:inline">Edit details</span></button>
           <button class="btn btn-ghost btn-sm" @click="openAddMany"><Icon name="list-music" :size="15" /><span class="whitespace-nowrap">Add to playlist</span></button>
           <button v-if="view === 'playlist'" class="btn btn-ghost btn-sm" @click="removeSelectedFromPlaylist"><Icon name="x" :size="15" /><span class="whitespace-nowrap">Remove</span></button>
@@ -236,7 +241,7 @@ export default {
         <div v-if="trimSong" class="fixed inset-0 z-[240] bg-black/50 flex items-end sm:items-center justify-center p-4" @mousedown.self="trimSong = null">
           <div class="panel w-full max-w-sm p-4">
             <div class="flex items-center gap-3 mb-3 min-w-0">
-              <img v-if="trimSong.cover_file_id" :src="thumbUrl(trimSong.cover_file_id, 240)" alt="" class="w-10 h-10 rounded-md object-cover shrink-0">
+              <div v-if="trimSong.cover_file_id" class="w-[72px] aspect-video rounded-md overflow-hidden shrink-0"><Art :file-id="trimSong.cover_file_id" :w="240" /></div>
               <div class="min-w-0"><p class="font-medium truncate">{{ songTitle(trimSong) }}</p><p class="text-xs text-muted truncate">{{ trimSong.participants.join(', ') || 'Unknown artist' }}<template v-if="trimSong.duration"> · {{ formatDuration(trimSong.duration) }}</template></p></div>
             </div>
             <TrimPanel :item="{ id: trimSong.id, duration: trimSong.duration }" kind="audio" :get-time="() => positionOf(trimSong.id)"
@@ -264,8 +269,18 @@ export default {
     const adder = reactive({ open: false, search: '', selected: [] });
 
     const q = computed(() => search.value.trim().toLowerCase());
-    const filteredPlaylists = computed(() => playlists.value.filter(p => p.title.toLowerCase().includes(q.value)));
-    const SORTS = [['title', 'Title'], ['people', 'Artist'], ['series', 'Album'], ['added', 'Recently added'], ['date', 'Year'], ['rating', 'Rating'], ['longest', 'Longest']];
+    const homeTab = ref('artists'); // Music opens on Artists; playlists are the user's own
+    const artistOrder = useTileSort('artists');
+    const playlistOrder = useTileSort('playlists', 'name');
+    const tileSort = computed({
+      get: () => (homeTab.value === 'artists' ? artistOrder : playlistOrder).sort.value,
+      set: (v) => { (homeTab.value === 'artists' ? artistOrder : playlistOrder).sort.value = v; },
+    });
+    // favorites first, as the server lists them; then by the chosen order
+    const filteredPlaylists = computed(() => playlistOrder.order(playlists.value.filter(p => p.title.toLowerCase().includes(q.value))
+      .map(p => ({ p, value: p.title, count: p.song_count, duration: p.total_duration, bytes: p.total_bytes }))).map(x => x.p)
+      .sort((a, b) => (b.is_favorite ? 1 : 0) - (a.is_favorite ? 1 : 0)));
+    const SORTS = [['title', 'Title'], ['people', 'Artist'], ['series', 'Album'], ['added', 'Recently added'], ['date', 'Year'], ['rating', 'Rating'], ['longest', 'Longest'], ['size', 'Largest size'], ['smallest', 'Smallest size']];
     const f = useLibraryFilter(songs, 'music', 'title');
     const filteredSongs = f.filtered;
     const editors = ref(null);
@@ -288,6 +303,9 @@ export default {
     const { shown: shownSongs, more: moreSongs, end: songsEnd } = useRenderLimit(filteredSongs, {
       step: 150, resetOn: () => [f.search.value, f.person.value, f.tag.value, f.series.value, f.sort.value, view.value, playlist.value?.id],
     });
+    const bySize = computed(() => ['size', 'smallest'].includes(f.sort.value));
+    const selectedBytes = computed(() => songs.value.reduce((a, s) => a + (isSel(s.id) ? s.size_bytes || 0 : 0), 0));
+    const downloadSelected = () => { downloadFiles(selected.value, 'Trove Music'); endSelection(); };
     const playSelected = () => { playQueue(selectedSongs(), 0, `${selected.value.length} selected`); };
     async function deleteSelected() {
       const ids = [...selected.value];
@@ -356,13 +374,12 @@ export default {
     }
 
     // ---------- artists (like Creators in Videos) ----------
-    const homeTab = ref('artists'); // Music opens on Artists; playlists are the user's own
     const showTab = (tab) => { if (view.value !== 'home') goHome(); homeTab.value = tab; };
     // one tile per artist, with the artwork of their newest song that has some
     const artists = computed(() => groupByPerson(allSongs.value, s => s.cover_file_id)
-      .map(a => ({ name: a.value, count: a.count, duration: a.duration, cover: a.newest ? a.newest.cover_file_id : null, tint: a.tint })));
-    const filteredArtists = computed(() => artists.value.filter(a => a.name.toLowerCase().includes(q.value)));
-    const { shown: shownArtists, more: moreArtists, end: artistsEnd } = useRenderLimit(filteredArtists, { step: 120, resetOn: () => [q.value, homeTab.value] });
+      .map(a => ({ name: a.value, count: a.count, duration: a.duration, bytes: a.bytes, cover: a.newest ? a.newest.cover_file_id : null, tint: a.tint })));
+    const filteredArtists = computed(() => artistOrder.order(artists.value.filter(a => a.name.toLowerCase().includes(q.value)).map(a => ({ ...a, value: a.name }))));
+    const { shown: shownArtists, more: moreArtists, end: artistsEnd } = useRenderLimit(filteredArtists, { step: 120, resetOn: () => [q.value, homeTab.value, tileSort.value] });
     const songsBy = (name) => allSongs.value.filter(s => (s.participants || []).some(p => p.toLowerCase() === name.toLowerCase()));
     function openArtist(name) { openAll(); f.person.value = name; }
     const playArtist = (name, shuffled) => playList(songsBy(name), shuffled, name);
@@ -385,6 +402,11 @@ export default {
     async function playPlaylist(p, shuffled = false) {
       const list = await attempt(() => api(`/api/music/playlists/${p.id}/songs`));
       if (list && list.length) playList(list, shuffled, p.title);
+      else if (list) toast('This playlist is empty');
+    }
+    async function downloadPlaylist(p) {
+      const list = await attempt(() => api(`/api/music/playlists/${p.id}/songs`));
+      if (list && list.length) downloadFiles(list.map(s => s.id), p.title);
       else if (list) toast('This playlist is empty');
     }
     const isCurrent = (s) => player.current && player.current.id === s.id;
@@ -514,7 +536,8 @@ export default {
       filteredPlaylists, filteredSongs, addable, goHome, openAll, openPlaylist, play, playAll, playPlaylist, isCurrent, onRowClick,
       createPlaylist, renamePlaylist, deletePlaylist, toggleFavorite, addToPlaylist, addToNewPlaylist, removeFromPlaylist, deleteSong,
       openAddSongs, confirmAdd, onPickMusic, pickCover, onPickCover, openMenu, run, onDownloaded, playById,
-      player, toggle, songTitle, fileUrl, thumbUrl, formatBytes, canReorder, dragIndex, dragOverIndex, onSongDragStart, onSongDrop, listDuration,
+      TILE_GRID, TILE_SORTS, tileSort, bySize, selectedBytes, downloadFiles, downloadSelected, downloadPlaylist,
+      player, toggle, songTitle, formatBytes, canReorder, dragIndex, dragOverIndex, onSongDragStart, onSongDrop, listDuration,
     };
   },
 };

@@ -4,15 +4,16 @@ import FileViewer from '../components/FileViewer.js';
 import Downloads from '../components/Downloads.js';
 import TrimPanel from '../components/Trim.js';
 import { Thumb, Stars, MetaEditor, LibraryFilters, labelsFor } from '../components/Library.js';
-import { api, fileUrl, formatBytes, formatDate, downloadUrl, refreshAccount, storage } from '../lib/api.js';
-import { toast, confirmDialog, promptDialog, attempt } from '../lib/ui.js';
+import { api, fileUrl, formatBytes, formatDate, downloadUrl, downloadFiles, refreshAccount, storage } from '../lib/api.js';
+import { toast, confirmDialog, chooseDialog, promptDialog, attempt } from '../lib/ui.js';
 import { uploadMany } from '../lib/upload.js';
-import { useLibraryFilter, displayTitle, formatDuration, autoCover, backfillCovers, backfillSizes, resolutionLabel, setCover, thumbUrl, preload, groupByPerson, videoFormat } from '../lib/library.js';
+import { useLibraryFilter, displayTitle, formatDuration, autoCover, backfillCovers, backfillSizes, resolutionLabel, setCover, thumbUrl, preload, groupByPerson, videoFormat, TILE_SORTS, useTileSort } from '../lib/library.js';
 import { useRenderLimit, useSelection } from '../lib/lists.js';
 import { kindOf } from '../lib/filetypes.js';
 import { moveToTrash } from '../lib/trash.js';
+import { useSongJobs } from '../lib/songs.js';
 
-const VIDEO_SORTS = [['added', 'Recently added'], ['oldest', 'Oldest added'], ['title', 'Title'], ['date', 'Date recorded'], ['people', 'Participants'], ['series', 'Series'], ['rating', 'Rating'], ['longest', 'Longest'], ['shortest', 'Shortest'], ['resolution', 'Highest resolution'], ['size', 'Largest file']];
+const VIDEO_SORTS = [['added', 'Recently added'], ['oldest', 'Oldest added'], ['title', 'Title'], ['date', 'Date recorded'], ['people', 'Participants'], ['series', 'Series'], ['rating', 'Rating'], ['longest', 'Longest'], ['shortest', 'Shortest'], ['resolution', 'Highest resolution'], ['size', 'Largest size'], ['smallest', 'Smallest size']];
 const VIDEO_ACCEPT = 'video/*,.mkv,.avi,.mov,.wmv,.flv,.m4v,.3gp,.ts';
 const VIDEO_GRID = 'grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5';
 // media: what the items are; coverKind: where covers go (lib/library.js COVER_FOLDER); downloads: the job kind
@@ -33,7 +34,7 @@ const CONFIG = {
     accept: '.pdf,.epub,.mobi,.azw,.azw3,.djvu,.fb2,.cbz,.cbr,.txt,application/pdf,application/epub+zip',
     grid: 'grid-cols-2 min-[520px]:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7',
     empty: 'Add PDF or EPUB books. EPUBs open in the built-in reader, which remembers where you stopped.',
-    sorts: [['recent', 'Recently read'], ['added', 'Recently added'], ['title', 'Title'], ['people', 'Author'], ['series', 'Series'], ['date', 'Published'], ['rating', 'Rating'], ['size', 'Largest file']],
+    sorts: [['recent', 'Recently read'], ['added', 'Recently added'], ['title', 'Title'], ['people', 'Author'], ['series', 'Series'], ['date', 'Published'], ['rating', 'Rating'], ['size', 'Largest size'], ['smallest', 'Smallest size']],
   },
 };
 // creators and collections show video covers, so their tiles are 16:9 like the videos themselves
@@ -54,7 +55,7 @@ export default {
               <h1 class="title text-[28px] md:text-[32px] leading-tight truncate">{{ openCol ? openCol.title : C.title }}</h1>
             </div>
             <p class="text-muted text-[13.5px]">
-              <template v-if="openCol">{{ colItems.length }} video{{ colItems.length === 1 ? '' : 's' }}<template v-if="colDuration">, {{ colDuration }}</template><template v-if="colItems.length > 1"> · drag to reorder</template></template>
+              <template v-if="openCol">{{ colItems.length }} video{{ colItems.length === 1 ? '' : 's' }}<template v-if="colDuration">, {{ colDuration }}</template><template v-if="canReorder && colItems.length > 1"> · drag to reorder</template></template>
               <template v-else-if="loaded">{{ f.filtered.value.length === items.length ? items.length : f.filtered.value.length + ' of ' + items.length }} {{ items.length === 1 ? C.noun : C.nouns }}<template v-if="totalDuration">, {{ totalDuration }}</template></template>
               <template v-else>&nbsp;</template>
             </p>
@@ -63,6 +64,8 @@ export default {
             <template v-if="openCol">
               <button v-if="colItems.length" class="btn btn-primary" @click="playCollection(false)"><Icon name="play" :size="14" />Play all</button>
               <button v-if="colItems.length > 1" class="btn" @click="playCollection(true)"><Icon name="shuffle" :size="16" /><span class="hidden sm:inline">Shuffle</span></button>
+              <button v-if="canSongs && colItems.length" class="btn" @click="toSongs(songTargets)" title="Save the sound of these videos as songs in Music"><Icon name="music" :size="16" />Convert to songs</button>
+              <button v-if="colItems.length" class="btn" :class="selecting ? '!border-accent text-accent' : ''" @click="toggleSelecting"><Icon name="check" :size="16" />{{ selecting ? 'Done' : 'Select' }}</button>
               <button class="btn" @click="openColMenu($event, openCol)"><Icon name="more" :size="16" /></button>
             </template>
             <template v-else-if="view === 'collections'">
@@ -71,6 +74,7 @@ export default {
             <template v-else-if="view === 'all'">
               <button v-if="C.blur" class="btn" :class="blurred ? '!border-accent text-accent' : ''" @click="toggleBlur" :title="blurred ? 'Covers are blurred until you point at them' : 'Blur covers on this device'"><Icon :name="blurred ? 'eye-off' : 'eye'" :size="16" /><span class="hidden sm:inline">{{ blurred ? 'Blurred' : 'Blur' }}</span></button>
               <button v-if="isVideo && list.length > 1" class="btn" @click="shuffleList" title="Play everything shown, shuffled"><Icon name="shuffle" :size="16" /><span class="hidden sm:inline">Shuffle</span></button>
+              <button v-if="canSongs && list.length" class="btn" @click="toSongs(songTargets)" title="Save the sound of the videos shown (or selected) as songs in Music"><Icon name="music" :size="16" />Convert to songs</button>
               <button v-if="items.length" class="btn" :class="selecting ? '!border-accent text-accent' : ''" @click="toggleSelecting"><Icon name="check" :size="16" />{{ selecting ? 'Done' : 'Select' }}</button>
               <button class="btn btn-primary" @click="fileInput.click()"><Icon name="upload" :size="16" />{{ C.uploadLabel }}</button>
             </template>
@@ -78,21 +82,34 @@ export default {
             <template v-else-if="view === 'creators'">
               <button v-if="C.blur" class="btn" :class="blurred ? '!border-accent text-accent' : ''" @click="toggleBlur" :title="blurred ? 'Covers are blurred until you point at them' : 'Blur covers on this device'"><Icon :name="blurred ? 'eye-off' : 'eye'" :size="16" /><span class="hidden sm:inline">{{ blurred ? 'Blurred' : 'Blur' }}</span></button>
               <button v-if="items.length > 1" class="btn" @click="shuffleList" title="Play every video, shuffled"><Icon name="shuffle" :size="16" /><span class="hidden sm:inline">Shuffle</span></button>
+              <button v-if="canSongs && items.length" class="btn" @click="toSongs(items.map(i => i.id))" title="Save the sound of every video as a song in Music"><Icon name="music" :size="16" />Convert to songs</button>
               <button class="btn btn-primary" @click="fileInput.click()"><Icon name="upload" :size="16" />{{ C.uploadLabel }}</button>
             </template>
             <input ref="fileInput" type="file" multiple :accept="C.accept" class="hidden" @change="onPick">
           </div>
         </div>
 
-        <div v-if="C.collections && !openCol" class="seg self-start" role="tablist" aria-label="View">
+        <div v-if="C.collections && !openCol" class="flex flex-wrap items-center gap-2">
+        <div class="seg" role="tablist" aria-label="View">
           <a :href="'#/' + kind" :class="{ on: view === 'creators' }" role="tab"><Icon name="users" :size="14" />Creators<span v-if="f.people.value.length" class="text-faint tabular-nums">{{ f.people.value.length }}</span></a>
           <a :href="'#/' + kind + '/collections'" :class="{ on: view === 'collections' }" role="tab"><Icon name="list-music" :size="14" />Collections<span v-if="collections.length" class="text-faint tabular-nums">{{ collections.length }}</span></a>
           <a :href="allHref" :class="{ on: view === 'all' }" role="tab"><Icon :name="C.icon" :size="14" />All {{ C.nouns }}</a>
+        </div>
+          <select v-if="view === 'creators' && creators.length > 1" v-model="tileSort" class="input w-auto ml-auto" aria-label="Sort creators by"><option v-for="s in TILE_SORTS" :key="s[0]" :value="s[0]">{{ s[1] }}</option></select>
         </div>
         <LibraryFilters v-if="view === 'all' && items.length" :f="f" :kind="kind" :sorts="C.sorts" />
       </div>
 
       <Downloads v-if="C.downloads && !openCol" :key="dlKey" :kind="C.downloads" @finished="onDownloaded" @open="openById" />
+      <!-- Videos on their way to Music -->
+      <div v-if="songs.total" class="panel p-3 sm:px-4 mb-5 flex items-center gap-3 rise" role="status">
+        <span class="w-8 h-8 rounded-lg bg-accent/15 text-accent grid place-items-center shrink-0"><Icon name="music" :size="15" /></span>
+        <div class="flex-1 min-w-0">
+          <p class="text-[13.5px] font-medium">Converting to songs: {{ songs.done }} of {{ songs.total }}<template v-if="songs.failed"> · <span class="text-danger">{{ songs.failed }} failed</span></template></p>
+          <div class="meter mt-1.5" style="height:3px"><span :style="{ width: Math.round(songs.progress * 100) + '%' }"></span></div>
+        </div>
+        <a href="#/music" class="btn btn-ghost btn-sm shrink-0">Open Music</a>
+      </div>
 
       <!-- ===== Collections ===== -->
       <template v-if="view === 'collections' && !openCol">
@@ -141,7 +158,7 @@ export default {
             </template>
             <div class="tile-cap">
               <p class="truncate text-[13.5px] font-semibold leading-tight">{{ p.value }}</p>
-              <p class="text-[11px] leading-tight mt-0.5 tile-sub truncate">{{ p.count }} video{{ p.count === 1 ? '' : 's' }}<template v-if="p.duration"> · {{ formatDuration(p.duration) }}</template></p>
+              <p class="text-[11px] leading-tight mt-0.5 tile-sub truncate">{{ p.count }} video{{ p.count === 1 ? '' : 's' }}<template v-if="tileSort === 'size'"> · {{ formatBytes(p.bytes) }}</template><template v-else-if="p.duration"> · {{ formatDuration(p.duration) }}</template></p>
             </div>
           </a>
         </div>
@@ -175,7 +192,7 @@ export default {
 
         <div v-else class="grid gap-x-4 gap-y-6 stagger" :class="C.grid">
           <div v-for="(it, i) in shownList" :key="it.id" class="group relative cursor-pointer" :class="[dragIndex === i ? 'opacity-40' : '', dragOverIndex === i ? 'ring-2 ring-accent ring-offset-4 ring-offset-bg rounded-xl' : '']"
-               :draggable="!!openCol" @dragstart="onCardDragStart($event, i)" @dragover.prevent="openCol && (dragOverIndex = i)" @dragleave="dragOverIndex = null" @drop.prevent.stop="onCardDrop(i)" @dragend="dragIndex = dragOverIndex = null"
+               :draggable="canReorder" @dragstart="onCardDragStart($event, i)" @dragover.prevent="canReorder && (dragOverIndex = i)" @dragleave="dragOverIndex = null" @drop.prevent.stop="onCardDrop(i)" @dragend="dragIndex = dragOverIndex = null"
                @click="onCardClick(i, it)" @contextmenu.prevent="openMenu($event, it)">
             <div class="relative rounded-xl overflow-hidden ring-2 lift zoom-media" :class="[C.aspect, isSel(it.id) ? 'ring-accent' : 'ring-transparent']">
               <Thumb :file-id="it.id" :w="480" :version="it.thumb_file_id || 'none'" :icon="C.icon" />
@@ -195,7 +212,7 @@ export default {
               </span>
               <span v-if="kind === 'books'" class="absolute top-2 left-2 chip !bg-black/60 !text-white uppercase !text-[10px] tracking-wide">{{ ext(it) }}</span>
               <div v-if="kind === 'books' && progressOf(it) > 0" class="absolute inset-x-0 bottom-0 h-1 bg-black/40"><div class="h-full bg-accent" :style="{ width: Math.round(progressOf(it) * 100) + '%' }"></div></div>
-              <input v-if="!openCol" type="checkbox" class="checkbox absolute top-2 right-11 !w-5 !h-5 bg-black/30 border-white/80" :class="selecting || isSel(it.id) ? '' : 'opacity-0 group-hover:opacity-100 touch-show'"
+              <input type="checkbox" class="checkbox absolute top-2 right-11 !w-5 !h-5" :class="isSel(it.id) ? '' : selecting ? 'bg-black/30 border-white/80' : 'bg-black/30 border-white/80 opacity-0 group-hover:opacity-100 touch-show'"
                      :checked="isSel(it.id)" @click.stop="toggleSel(it.id)" :aria-label="'Select ' + displayTitle(it)">
               <button class="absolute top-1.5 right-1.5 w-8 h-8 rounded-full grid place-items-center bg-black/50 backdrop-blur text-white opacity-0 group-hover:opacity-100 focus:opacity-100 touch-show"
                       @click.stop="openMenu($event, it)" :aria-label="'Actions for ' + displayTitle(it)"><Icon name="more" :size="17" /></button>
@@ -204,7 +221,7 @@ export default {
               <p class="font-medium text-[14px] leading-snug line-clamp-2" :title="displayTitle(it)">{{ displayTitle(it) }}</p>
               <p v-if="it.participants.length" class="text-[12.5px] text-muted truncate">{{ it.participants.join(', ') }}</p>
               <p class="text-xs text-faint flex items-center gap-1.5 mt-0.5">
-                <span v-if="it.date">{{ it.date }}</span><span v-if="it.series" class="truncate">{{ it.series }}</span>
+                <span v-if="bySize" class="text-muted tabular-nums">{{ formatBytes(it.size_bytes) }}</span><span v-if="it.date">{{ it.date }}</span><span v-if="it.series" class="truncate">{{ it.series }}</span>
                 <span v-if="kind === 'books' && progressOf(it) > 0" class="text-accent">{{ Math.round(progressOf(it) * 100) }}% read</span>
                 <Stars v-if="it.rating" :model-value="it.rating" :size="11" readonly class="ml-auto" />
               </p>
@@ -222,11 +239,13 @@ export default {
       <!-- Selection bar -->
       <Transition name="pop">
         <div v-if="selected.length" class="fixed z-[170] left-1/2 -translate-x-1/2 bottom-[76px] md:bottom-6 panel glass flex items-center gap-1 p-1.5 pl-4 max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar">
-          <span class="text-[13.5px] font-medium mr-2 whitespace-nowrap">{{ selected.length }} selected</span>
+          <span class="text-[13.5px] font-medium mr-2 whitespace-nowrap">{{ selected.length }} selected<span class="text-muted font-normal"> · {{ formatBytes(selectedBytes) }}</span></span>
           <button class="btn btn-ghost btn-sm" @click="selectAll">All</button>
+          <button class="btn btn-ghost btn-sm" @click="downloadSelected" :title="selected.length > 1 ? 'Download as one zip' : 'Download'"><Icon name="download" :size="15" /><span class="hidden sm:inline">Download</span></button>
           <button v-if="C.collections" class="btn btn-ghost btn-sm" @click="openPicker($event, selected)"><Icon name="list-music" :size="15" /><span class="whitespace-nowrap">Add to collection</span></button>
-          <button v-if="canSongs" class="btn btn-ghost btn-sm" @click="toSongs(selected)" title="Save the sound as songs in Music"><Icon name="music" :size="15" /><span class="whitespace-nowrap">Save as songs</span></button>
+          <button v-if="canSongs" class="btn btn-ghost btn-sm" @click="toSongs(selected)" title="Save the sound as songs in Music"><Icon name="music" :size="15" /><span class="whitespace-nowrap">Convert to songs</span></button>
           <button v-if="canAv1 && selectedNotAv1.length" class="btn btn-ghost btn-sm" @click="toAv1(selectedNotAv1)" title="Re-encode to AV1 to save space"><Icon name="zap" :size="15" /><span class="whitespace-nowrap">Convert to AV1</span></button>
+          <button v-if="openCol" class="btn btn-ghost btn-sm" @click="removeSelectedFromCol"><Icon name="x" :size="15" /><span class="whitespace-nowrap">Remove</span></button>
           <button class="btn btn-ghost btn-sm" @click="editSelected"><Icon name="pencil" :size="15" /><span class="hidden sm:inline">Edit details</span></button>
           <button class="btn btn-ghost btn-sm !text-danger" @click="deleteSelected"><Icon name="trash" :size="15" /><span class="hidden sm:inline">Delete</span></button>
           <button class="icon-btn icon-btn-sm shrink-0" @click="selected = []; selecting = false" title="Clear"><Icon name="x" :size="15" /></button>
@@ -239,7 +258,7 @@ export default {
           <button class="menu-item" @click="run(open)"><Icon :name="isVideo ? 'play' : 'eye'" :size="isVideo ? 14 : 16" />{{ isVideo ? 'Play' : 'Read' }}</button>
           <button class="menu-item" @click="run(it => editors = [it])"><Icon name="pencil" :size="16" />Edit details</button>
           <button v-if="C.collections" class="menu-item" @click="pickerFromMenu($event)"><Icon name="list-music" :size="16" />Add to collection<Icon name="chevron-right" :size="15" class="ml-auto text-faint" /></button>
-          <button v-if="canSongs" class="menu-item" @click="run(it => toSongs([it.id]))"><Icon name="music" :size="16" />Save as song</button>
+          <button v-if="canSongs" class="menu-item" @click="run(it => toSongs([it.id]))"><Icon name="music" :size="16" />Convert to song</button>
           <button v-if="canAv1 && menu.item && menu.item.video_codec !== 'av1'" class="menu-item" @click="run(it => toAv1([it.id]))"><Icon name="zap" :size="16" />Convert to AV1</button>
           <template v-if="openCol">
             <button class="menu-item" @click="run(setColCover)"><Icon name="image" :size="16" />Use as collection cover</button>
@@ -267,7 +286,8 @@ export default {
         <div class="menu fixed" :style="{ left: colMenu.x + 'px', top: colMenu.y + 'px' }" @click.stop>
           <button v-if="colMenu.c.item_count || openCol" class="menu-item" @click="runCol(c => playCollectionById(c))"><Icon name="play" :size="14" />Play</button>
           <button v-if="colMenu.c.item_count > 1 || (openCol && colItems.length > 1)" class="menu-item" @click="runCol(c => playCollectionById(c, true))"><Icon name="shuffle" :size="16" />Shuffle</button>
-          <button v-if="canSongs && (colMenu.c.item_count || openCol)" class="menu-item" @click="runCol(collectionToSongs)"><Icon name="music" :size="16" />Save all as songs</button>
+          <button v-if="canSongs && (colMenu.c.item_count || openCol)" class="menu-item" @click="runCol(collectionToSongs)"><Icon name="music" :size="16" />Convert all to songs</button>
+          <button v-if="colMenu.c.item_count || openCol" class="menu-item" @click="runCol(downloadCollection)"><Icon name="download" :size="16" />Download all</button>
           <button class="menu-item" @click="runCol(toggleColFavorite)"><Icon :name="colMenu.c.is_favorite ? 'star-fill' : 'star'" :size="16" />{{ colMenu.c.is_favorite ? 'Remove from favorites' : 'Add to favorites' }}</button>
           <button class="menu-item" @click="runCol(renameCollection)"><Icon name="pencil" :size="16" />Rename</button>
           <div class="menu-sep"></div>
@@ -367,12 +387,14 @@ export default {
     const colDuration = computed(() => fmtTotal(colItems.value.reduce((a, it) => a + (it.duration || 0), 0)));
 
     // one tile per creator, with the cover of their newest video that has one
-    const creators = computed(() => groupByPerson(items.value, it => it.thumb_file_id).map(p => ({ ...p, cover: p.newest ? p.newest.id : null })));
+    const { sort: tileSort, order: orderTiles } = useTileSort(props.kind);
+    const people = computed(() => groupByPerson(items.value, it => it.thumb_file_id).map(p => ({ ...p, cover: p.newest ? p.newest.id : null })));
+    const creators = computed(() => orderTiles(people.value));
 
     // big libraries build a chunk of cards at a time (see lib/lists.js)
     const filterKey = () => [f.search.value, f.person.value, f.tag.value, f.series.value, f.sort.value, view.value, openColId.value];
     const { shown: shownList, more: moreList, end: listEnd } = useRenderLimit(list, { step: 120, resetOn: filterKey });
-    const { shown: shownCreators, more: moreCreators, end: creatorsEnd } = useRenderLimit(creators, { step: 120, resetOn: () => view.value });
+    const { shown: shownCreators, more: moreCreators, end: creatorsEnd } = useRenderLimit(creators, { step: 120, resetOn: () => [view.value, tileSort.value] });
     const { shown: shownCollections, more: moreCollections, end: collectionsEnd } = useRenderLimit(collections, { step: 120, resetOn: () => view.value });
 
     async function load() {
@@ -395,8 +417,9 @@ export default {
       catch (e) { toast.error(e.message); location.hash = `#/${props.kind}/collections`; }
     }
     const reloadAll = () => Promise.all([load(), loadCollections(), loadCollection()]);
+    const endSelection = () => { selected.value = []; selecting.value = false; };
     watch(openColId, () => { colItems.value = []; loadCollection(); });
-    watch(view, () => { selected.value = []; selecting.value = false; });
+    watch([view, openColId], endSelection);
 
     // Generate missing covers quietly in the background
     let stopSizes = null;
@@ -425,10 +448,19 @@ export default {
     // ---------- selection ----------
     const toggleSelecting = () => { selecting.value = !selecting.value; if (!selecting.value) selected.value = []; };
     const selectAll = () => { selected.value = list.value.map(i => i.id); };
+    const selectedItems = computed(() => list.value.filter(i => isSel(i.id)));
+    const selectedBytes = computed(() => selectedItems.value.reduce((a, i) => a + (i.size_bytes || 0), 0));
+    const bySize = computed(() => !openCol.value && ['size', 'smallest'].includes(f.sort.value));
+    const downloadSelected = () => { downloadFiles(selected.value, `Trove ${C.value.title}`); endSelection(); };
+    async function downloadCollection(c) {
+      const l = await attempt(() => api(`/api/media-collections/${c.id}/items`));
+      if (l && l.length) downloadFiles(l.map(x => x.id), c.title);
+      else if (l) toast('This collection is empty');
+    }
     const editSelected = () => { editors.value = items.value.filter(i => isSel(i.id)); };
 
     function onCardClick(i, it) {
-      if (!openCol.value && (selecting.value || selected.value.length)) { toggleSel(it.id); return; }
+      if (selecting.value || selected.value.length) { toggleSel(it.id); return; }
       open(it);
     }
     function open(it) {
@@ -478,13 +510,39 @@ export default {
       const n = r.ids.length;
       toast.success(`Converting ${n === 1 ? 'the video' : n + ' videos'} to AV1${r.skipped ? ` (${r.skipped} already AV1 or converting)` : ''}. ${n === 1 ? 'It’s' : 'They’re'} replaced only if the result is smaller.`);
     }
+    // what "Convert to songs" at the top works on: the selection, or else everything shown
+    const songTargets = computed(() => (selected.value.length ? selected.value : list.value.map(i => i.id)));
     async function toSongs(ids) {
-      const list = [...ids];
-      const r = await attempt(() => api('/api/downloads/from-videos', { method: 'POST', body: { file_ids: list } }));
+      const l = [...ids], one = l.length === 1;
+      if (!l.length) return;
+      const answer = await chooseDialog({
+        title: one ? 'Convert this video to a song?' : `Convert ${l.length} videos to songs?`,
+        message: `${one ? 'The song goes' : 'The songs go'} to Music with the same title, creator, tags and artwork.\n\nDelete the ${one ? 'video' : 'videos'} afterwards? ${one ? 'It moves' : 'Each one moves'} to the trash once its song is saved, so you can still restore it.`,
+        confirmText: one ? 'Keep the video' : 'Keep the videos', altText: one ? 'Delete the video after' : 'Delete the videos after',
+      });
+      if (!answer) return;
+      const r = await attempt(() => api('/api/downloads/from-videos', { method: 'POST', body: { file_ids: l, delete_videos: answer === 'alt' } }));
       if (!r) return;
-      selected.value = []; selecting.value = false;
-      toast.success(`Saving ${r.ids.length === 1 ? 'the sound as a song' : r.ids.length + ' songs'}. ${r.ids.length === 1 ? 'It' : 'They'}’ll appear in Music, under the creator in Artists.`);
+      endSelection();
+      songs.follow(r.ids);
+      const n = r.ids.length;
+      toast.success(`Converting ${n === 1 ? 'the video to a song' : `${n} videos to songs`}${r.skipped ? ` (${r.skipped} already converting)` : ''}. ${n === 1 ? 'It' : 'They'}’ll appear in Music, under the creator in Artists.`);
     }
+    const songs = useSongJobs({
+      // videos whose song is saved and that went to the trash leave the page one by one
+      onTrashed: (gone) => {
+        items.value = items.value.filter(i => !gone.has(i.id));
+        colItems.value = colItems.value.filter(i => !gone.has(i.id));
+        if (selected.value.some(id => gone.has(id))) selected.value = selected.value.filter(id => !gone.has(id));
+      },
+      onEnd: ({ done, failed, trashed }) => {
+        if (done) toast.success(`${done} song${done === 1 ? ' is' : 's are'} in Music${trashed ? `, ${trashed} video${trashed === 1 ? '' : 's'} moved to the trash` : ''}.`);
+        if (failed) toast.error(`${failed} video${failed === 1 ? '' : 's'} couldn’t be converted. Music shows why.`);
+        if (trashed) { load(); loadCollections(); }
+        refreshAccount();
+      },
+    });
+    if (props.kind === 'videos') songs.resume();
     async function collectionToSongs(c) {
       const l = await attempt(() => api(`/api/media-collections/${c.id}/items`));
       if (l && l.length) await toSongs(l.map(x => x.id));
@@ -544,6 +602,15 @@ export default {
       colItems.value = colItems.value.filter(x => x.id !== it.id);
       loadCollections();
     }, 'Removed from collection');
+    async function removeSelectedFromCol() {
+      const ids = [...selected.value], gone = new Set(ids);
+      endSelection();
+      await attempt(async () => {
+        await api(`/api/media-collections/${openColId.value}/items/remove`, { method: 'POST', body: { file_ids: ids } });
+        colItems.value = colItems.value.filter(x => !gone.has(x.id));
+        loadCollections();
+      }, `Removed ${ids.length} video${ids.length === 1 ? '' : 's'} from the collection`);
+    }
     const setColCover = (it) => attempt(async () => { await api(`/api/media-collections/${openColId.value}`, { method: 'PATCH', body: { cover_file_id: it.id } }); await loadCollections(); }, 'Collection cover updated');
 
     const colMenu = ref(null);
@@ -575,9 +642,10 @@ export default {
     }
 
     // drag to reorder inside a collection
+    const canReorder = computed(() => !!openCol.value && !selecting.value && !selected.value.length);
     const dragIndex = ref(null);
     const dragOverIndex = ref(null);
-    function onCardDragStart(e, i) { if (!openCol.value) return e.preventDefault(); dragIndex.value = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }
+    function onCardDragStart(e, i) { if (!canReorder.value) return e.preventDefault(); dragIndex.value = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }
     async function onCardDrop(to) {
       const from = dragIndex.value;
       dragIndex.value = dragOverIndex.value = null;
@@ -664,7 +732,7 @@ export default {
     onUnmounted(() => { if (stopBackfill) stopBackfill(); if (stopSizes) stopSizes(); window.removeEventListener('keydown', onKey); });
 
     return {
-      C, L, isVideo, blurred, toggleBlur, canSongs, TILE_GRID, items, loaded, folderId, fileInput, f, selecting, selected, menu, editors, viewer, dragOver, totalDuration,
+      C, L, isVideo, blurred, toggleBlur, canSongs, songs, songTargets, TILE_GRID, TILE_SORTS, tileSort, bySize, selectedBytes, downloadSelected, downloadCollection, removeSelectedFromCol, canReorder, items, loaded, folderId, fileInput, f, selecting, selected, menu, editors, viewer, dragOver, totalDuration,
       view, allHref, openCol, collections, collectionsLoaded, colItems, colLoaded, colDuration, list, creators,
       shownList, moreList, listEnd, shownCreators, moreCreators, creatorsEnd, shownCollections, moreCollections, collectionsEnd,
       isSel, toggleSel, toggleSelecting, selectAll, editSelected, onCardClick, open, openById, filterBy, showCreator, openMenu, run, remove, deleteSelected, onSaved, onDownloaded,

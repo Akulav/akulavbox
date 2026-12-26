@@ -1,13 +1,13 @@
 //! The trash. Deleting a file or folder only marks it (trashed_at). Everything inside a trashed folder
 //! is marked too, with trash_root = that folder, so the whole tree comes back (or goes away) together.
 //! Items are removed for good when the trash is emptied or after TRASH_DAYS. Callers run these in a
-//! transaction (`db.tx`).
+//! transaction (`db.tx`); the ones that remove for good answer with the files to purge, for
+//! `storage::purge_files`.
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use super::storage::{FileRow, purge_file};
-use crate::config::Config;
+use super::storage::FileRow;
 use crate::db::{all, one};
 
 pub fn trash_file(c: &Connection, file_id: &str, user_id: &str) -> rusqlite::Result<bool> {
@@ -87,14 +87,29 @@ fn files_of(c: &Connection, sql: &str, p: impl rusqlite::Params) -> rusqlite::Re
     Ok(all(c, sql, p)?.iter().filter_map(FileRow::from_value).collect())
 }
 
-pub fn purge_trashed_file(cfg: &Config, c: &Connection, file_id: &str, user_id: &str) -> rusqlite::Result<bool> {
-    let f = one(c, "SELECT * FROM files WHERE id = ? AND owner_id = ? AND trashed_at IS NOT NULL", [file_id, user_id])?;
-    let Some(f) = f.as_ref().and_then(FileRow::from_value) else { return Ok(false) };
-    purge_file(cfg, c, &f)?;
-    Ok(true)
+/// What a permanent delete takes: the files, and how many items (a folder counts as one).
+pub type Purge = (Vec<FileRow>, i64);
+
+/// Trashed items picked one by one. Folder rows go right away, their files are the caller's to purge.
+pub fn take(c: &Connection, user_id: &str, folders: &[String], files: &[String]) -> rusqlite::Result<Purge> {
+    let mut gone: Vec<FileRow> = Vec::new();
+    let mut n = 0;
+    for id in folders {
+        n += i64::from(take_folder(c, id, user_id, &mut gone)?);
+    }
+    let mut seen: std::collections::HashSet<String> = gone.iter().map(|f| f.id.clone()).collect();
+    for id in files.iter().filter(|id| !seen.contains(*id)).cloned().collect::<Vec<_>>() {
+        let f = one(c, "SELECT * FROM files WHERE id = ? AND owner_id = ? AND trashed_at IS NOT NULL", [id.as_str(), user_id])?;
+        // the same id twice in a request is one file
+        if let Some(f) = f.as_ref().and_then(FileRow::from_value).filter(|f| seen.insert(f.id.clone())) {
+            gone.push(f);
+            n += 1;
+        }
+    }
+    Ok((gone, n))
 }
 
-pub fn purge_trashed_folder(cfg: &Config, c: &Connection, folder_id: &str, user_id: &str) -> rusqlite::Result<bool> {
+fn take_folder(c: &Connection, folder_id: &str, user_id: &str, gone: &mut Vec<FileRow>) -> rusqlite::Result<bool> {
     let found = c
         .query_row(
             "SELECT 1 FROM folders WHERE id = ? AND owner_id = ? AND trashed_at IS NOT NULL AND trash_root IS NULL",
@@ -105,9 +120,7 @@ pub fn purge_trashed_folder(cfg: &Config, c: &Connection, folder_id: &str, user_
     if found.is_none() {
         return Ok(false);
     }
-    for f in files_of(c, "SELECT * FROM files WHERE trash_root = ? AND owner_id = ?", [folder_id, user_id])? {
-        purge_file(cfg, c, &f)?;
-    }
+    gone.extend(files_of(c, "SELECT * FROM files WHERE trash_root = ? AND owner_id = ?", [folder_id, user_id])?);
     c.execute("DELETE FROM folders WHERE (trash_root = ?1 OR id = ?1) AND owner_id = ?2", [folder_id, user_id])?;
     Ok(true)
 }
@@ -136,45 +149,36 @@ pub fn list(c: &Connection, user_id: &str, days: i64) -> rusqlite::Result<Value>
     Ok(json!({ "files": files, "folders": folders, "total_bytes": bytes, "total_files": n, "days": days }))
 }
 
-pub fn empty(cfg: &Config, c: &Connection, user_id: &str) -> rusqlite::Result<i64> {
-    let mut n = 0;
-    let roots: Vec<String> = c
-        .prepare("SELECT id FROM folders WHERE owner_id = ? AND trashed_at IS NOT NULL AND trash_root IS NULL")?
-        .query_map([user_id], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
-    for id in roots {
-        purge_trashed_folder(cfg, c, &id, user_id)?;
-        n += 1;
-    }
-    for f in files_of(c, "SELECT * FROM files WHERE owner_id = ? AND trashed_at IS NOT NULL", [user_id])? {
-        purge_file(cfg, c, &f)?;
-        n += 1;
-    }
+/// The whole trash.
+pub fn take_all(c: &Connection, user_id: &str) -> rusqlite::Result<Purge> {
+    let n: i64 = c.query_row(
+        "SELECT (SELECT COUNT(*) FROM folders WHERE owner_id = ?1 AND trashed_at IS NOT NULL AND trash_root IS NULL)
+              + (SELECT COUNT(*) FROM files WHERE owner_id = ?1 AND trashed_at IS NOT NULL AND trash_root IS NULL)",
+        [user_id],
+        |r| r.get(0),
+    )?;
+    let gone = files_of(c, "SELECT * FROM files WHERE owner_id = ? AND trashed_at IS NOT NULL", [user_id])?;
     c.execute("DELETE FROM folders WHERE owner_id = ? AND trashed_at IS NOT NULL", [user_id])?;
-    Ok(n)
+    Ok((gone, n))
 }
 
-/// Remove everything that has been in the trash longer than TRASH_DAYS.
-pub fn purge_expired(cfg: &Config, c: &Connection) -> rusqlite::Result<i64> {
-    let cutoff = format!("-{} days", cfg.trash_days);
-    let mut n = 0;
+/// Everything (of every account) that has been in the trash longer than TRASH_DAYS.
+pub fn take_expired(c: &Connection, trash_days: i64) -> rusqlite::Result<Purge> {
+    let cutoff = format!("-{trash_days} days");
     let roots: Vec<(String, String)> = c
         .prepare(
             "SELECT id, owner_id FROM folders WHERE trashed_at IS NOT NULL AND trash_root IS NULL AND trashed_at < datetime('now', ?)",
         )?
         .query_map([&cutoff], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    for (id, owner) in roots {
-        purge_trashed_folder(cfg, c, &id, &owner)?;
-        n += 1;
-    }
-    for f in files_of(
+    let mut gone = files_of(
         c,
         "SELECT * FROM files WHERE trashed_at IS NOT NULL AND trash_root IS NULL AND trashed_at < datetime('now', ?)",
         [&cutoff],
-    )? {
-        purge_file(cfg, c, &f)?;
-        n += 1;
+    )?;
+    let mut n = i64::try_from(gone.len()).unwrap_or(0);
+    for (id, owner) in roots {
+        n += i64::from(take_folder(c, &id, &owner, &mut gone)?);
     }
-    Ok(n)
+    Ok((gone, n))
 }

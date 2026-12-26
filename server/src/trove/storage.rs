@@ -2,18 +2,20 @@
 //!   box/users/<owner>/<fileId>.enc     AES-256-CTR, IV in files.iv_hex
 //!   box/users/<owner>/<fileId>.plain   while the file has a public link
 //!
-//! Plus the only permanent delete (`purge_file`), and storing or replacing a file that is already on
-//! the server (link downloads, conversions, trims).
+//! Plus the only permanent delete (`purge_file`, and `purge_files` for many), and storing or replacing a
+//! file that is already on the server (link downloads, conversions, trims).
 
-use std::io::SeekFrom;
+use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 use axum::body::Body;
 use bytes::Bytes;
 use ctr::cipher::StreamCipher;
 use rusqlite::{Connection, params};
 use serde_json::Value;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use super::crypto::{self, Ctr};
 use crate::config::Config;
@@ -56,6 +58,30 @@ impl FileRow {
 
     pub fn mime(&self) -> String {
         super::mime::guess(&self.filename, self.mime_type.as_deref())
+    }
+}
+
+/// One change to a file's stored contents at a time. Saving, sharing and replacing all write the new
+/// data first and its IV after; two of them at once could leave the data of one under the IV of the
+/// other, which no key opens again.
+#[derive(Default)]
+pub struct FileLocks(Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>);
+
+impl FileLocks {
+    /// Wait for the file's turn. Read its row after this, not before.
+    pub async fn lock(&self, file_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let one = {
+            let mut m = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            m.retain(|_, w| w.strong_count() > 0);
+            if let Some(l) = m.get(file_id).and_then(Weak::upgrade) {
+                l
+            } else {
+                let l = Arc::new(tokio::sync::Mutex::new(()));
+                m.insert(file_id.to_owned(), Arc::downgrade(&l));
+                l
+            }
+        };
+        one.lock_owned().await
     }
 }
 
@@ -128,28 +154,75 @@ pub async fn read_all_bytes(cfg: &Config, f: &FileRow) -> std::io::Result<Vec<u8
     Ok(data)
 }
 
-/// Decrypt a stored file into a plain copy at `dest` (for ffmpeg, zips of a few files).
-pub async fn decrypt_to(cfg: &Config, f: &FileRow, dest: &Path) -> std::io::Result<()> {
-    copy_through(&disk_path_of(cfg, f), dest, f.is_encrypted.then(|| crypto::ctr_at(&cfg.key(), &f.iv(), 0))).await
-}
+const COPY_BUF: usize = 1024 * 1024;
 
-/// Copy `src` to `dest`, through the keystream when there is one (encrypting and decrypting are one).
-pub async fn copy_through(src: &Path, dest: &Path, mut cipher: Option<Ctr>) -> std::io::Result<()> {
-    let mut input = tokio::fs::File::open(src).await?;
-    let mut out = tokio::fs::File::create(dest).await?;
-    let mut buf = vec![0u8; 1024 * 1024];
-    loop {
-        let n = input.read(&mut buf).await?;
+/// Copy up to `max` bytes from here to there, through the keystream when there is one.
+fn pipe(input: &mut std::fs::File, out: &mut std::fs::File, mut cipher: Option<Ctr>, max: u64) -> std::io::Result<()> {
+    let mut buf = vec![0u8; COPY_BUF];
+    let mut left = max;
+    while left > 0 {
+        let want = usize::try_from(left).unwrap_or(COPY_BUF).min(COPY_BUF);
+        let n = input.read(&mut buf[..want])?;
         if n == 0 {
             break;
         }
         if let Some(c) = cipher.as_mut() {
             c.apply_keystream(&mut buf[..n]);
         }
-        out.write_all(&buf[..n]).await?;
+        out.write_all(&buf[..n])?;
+        left -= n as u64;
     }
-    out.flush().await?;
-    out.sync_all().await
+    Ok(())
+}
+
+async fn blocking<R: Send + 'static>(f: impl FnOnce() -> std::io::Result<R> + Send + 'static) -> std::io::Result<R> {
+    tokio::task::spawn_blocking(f).await.map_err(std::io::Error::other)?
+}
+
+/// Decrypt a stored file into a plain working copy at `dest` (for ffmpeg). It is thrown away after the
+/// job, so it isn't forced to disk.
+pub async fn decrypt_to(cfg: &Config, f: &FileRow, dest: &Path) -> std::io::Result<()> {
+    let (src, dest) = (disk_path_of(cfg, f), dest.to_path_buf());
+    let cipher = f.is_encrypted.then(|| crypto::ctr_at(&cfg.key(), &f.iv(), 0));
+    blocking(move || pipe(&mut std::fs::File::open(src)?, &mut std::fs::File::create(dest)?, cipher, u64::MAX)).await
+}
+
+/// Decrypt only the first and last `ends` bytes of a stored file, at their real places in a sparse file
+/// at `dest`: enough for ffprobe to read a video's format without writing gigabytes. False when the file
+/// is so small that `dest` is all of it.
+pub async fn decrypt_ends(cfg: &Config, f: &FileRow, dest: &Path, ends: u64) -> std::io::Result<bool> {
+    let (src, dest) = (disk_path_of(cfg, f), dest.to_path_buf());
+    let (key, iv, encrypted) = (cfg.key(), f.iv(), f.is_encrypted);
+    blocking(move || {
+        let at = |offset: u64| encrypted.then(|| crypto::ctr_at(&key, &iv, offset));
+        let mut input = std::fs::File::open(src)?;
+        let mut out = std::fs::File::create(dest)?;
+        let size = input.metadata()?.len();
+        if size <= ends * 2 {
+            pipe(&mut input, &mut out, at(0), u64::MAX)?;
+            return Ok(false);
+        }
+        pipe(&mut input, &mut out, at(0), ends)?;
+        out.set_len(size)?;
+        let tail = size - ends;
+        input.seek(SeekFrom::Start(tail))?;
+        out.seek(SeekFrom::Start(tail))?;
+        pipe(&mut input, &mut out, at(tail), ends)?;
+        Ok(true)
+    })
+    .await
+}
+
+/// Copy `src` to `dest` for keeps (on disk when this returns), through the keystream when there is one
+/// (encrypting and decrypting are one).
+pub async fn copy_through(src: &Path, dest: &Path, cipher: Option<Ctr>) -> std::io::Result<()> {
+    let (src, dest) = (src.to_path_buf(), dest.to_path_buf());
+    blocking(move || {
+        let mut out = std::fs::File::create(dest)?;
+        pipe(&mut std::fs::File::open(src)?, &mut out, cipher, u64::MAX)?;
+        out.sync_all()
+    })
+    .await
 }
 
 /// Foreign keys aren't relied on, so every reference is cleaned up by hand.
@@ -167,32 +240,55 @@ const PURGE: &[(&str, usize)] = &[
     ("UPDATE media_meta SET thumb_file_id = NULL WHERE thumb_file_id = ?", 1),
 ];
 
-/// The only permanent delete: the row and every reference to it (in the caller's transaction, or one of
-/// its own), the counter, then the data and its thumbnails.
-pub fn purge_file(cfg: &Config, c: &Connection, f: &FileRow) -> rusqlite::Result<()> {
-    let own_tx = c.is_autocommit();
-    if own_tx {
-        c.execute_batch("BEGIN")?;
+/// The rows of a purge, in the caller's transaction: the file, every reference to it, the counter.
+fn forget_file(c: &Connection, f: &FileRow) -> rusqlite::Result<()> {
+    for (sql, n) in PURGE {
+        c.prepare_cached(sql)?.execute(rusqlite::params_from_iter(std::iter::repeat_n(f.id.as_str(), *n)))?;
     }
-    let r = (|| {
-        for (sql, n) in PURGE {
-            let args = vec![f.id.as_str(); *n];
-            c.prepare_cached(sql)?.execute(rusqlite::params_from_iter(args))?;
-        }
-        usage::add(c, &f.owner_id, -f.size_bytes)
-    })();
-    if own_tx {
-        if r.is_ok() {
-            c.execute_batch("COMMIT")?;
-        } else {
-            let _ = c.execute_batch("ROLLBACK");
-        }
-    }
-    r?;
-    // the data goes once the row is gone (a leftover file is an orphan the storage check removes)
+    usage::add(c, &f.owner_id, -f.size_bytes)
+}
+
+/// The data and thumbnails of a purged file. Only once its row is gone for good: a leftover file is an
+/// orphan the storage check removes, a row without its file is a lost file.
+fn remove_data(cfg: &Config, f: &FileRow) {
     let _ = std::fs::remove_file(disk_path_of(cfg, f));
     super::thumbs::purge(cfg, &f.owner_id, &f.id);
+}
+
+/// The only permanent delete: the row and every reference to it, the counter, then the data and its
+/// thumbnails. For one file, outside a transaction; `purge_files` for many.
+pub fn purge_file(cfg: &Config, c: &Connection, f: &FileRow) -> rusqlite::Result<()> {
+    let tx = c.unchecked_transaction()?;
+    forget_file(&tx, f)?;
+    tx.commit()?;
+    remove_data(cfg, f);
     Ok(())
+}
+
+/// `purge_file` for many: `pick` chooses the files (and may delete their folders), all rows go in one
+/// transaction instead of one each, and the data is removed after it, without holding the database.
+/// Runs to its end even if the request that asked goes away.
+pub async fn purge_files<R: Send + 'static>(
+    state: &AppState,
+    pick: impl FnOnce(&Connection) -> rusqlite::Result<(Vec<FileRow>, R)> + Send + 'static,
+) -> AppResult<R> {
+    let st = state.clone();
+    let done = tokio::spawn(async move {
+        let (files, r) = st
+            .db
+            .tx(move |c| {
+                let (files, r) = pick(c)?;
+                for f in &files {
+                    forget_file(c, f)?;
+                }
+                Ok((files, r))
+            })
+            .await?;
+        let cfg = st.cfg.clone();
+        let _ = tokio::task::spawn_blocking(move || files.iter().for_each(|f| remove_data(&cfg, f))).await;
+        Ok(r)
+    });
+    done.await.map_err(|_| AppError::internal())?
 }
 
 /// Why a file can't be stored.
@@ -239,15 +335,26 @@ pub async fn store_file(state: &AppState, owner: &str, folder: Option<&str>, src
 
 /// Swap a stored file's contents for a file on this server, keeping its id (and so its albums,
 /// collections, details and share link). A fresh IV: a CTR IV is never reused with new content. Shared
-/// files stay plain. Readers see the old or the new file, never half of one.
+/// files stay plain. Readers see the old or the new file, never half of one. `f` is the file `src` was
+/// made from: if its contents changed since, the newer ones are kept and this is refused.
 pub async fn replace_file(state: &AppState, f: &FileRow, src: &Path, filename: Option<&str>, mime: Option<&str>) -> AppResult<FileRow> {
+    let _turn = state.jobs.locks.lock(&f.id).await;
     let size = tokio::fs::metadata(src).await?.len();
     let size_i = i64::try_from(size).unwrap_or(i64::MAX);
-    let delta = size_i - f.size_bytes;
-    let o = f.owner_id.clone();
-    let st = state.clone();
-    state.db.call(move |c| check_room(&st, c, &o, delta, size)).await?;
-    let dest = disk_path_of(&state.cfg, f);
+    let (st, id, was) = (state.clone(), f.id.clone(), f.size_bytes);
+    // the row as it is now: a long conversion leaves time to share the file, or to delete it
+    let f = state
+        .db
+        .call(move |c| {
+            let f = file_by_id(c, &id)?.ok_or_else(|| AppError::not_found("The file was deleted meanwhile."))?;
+            if f.size_bytes != was {
+                return Err(AppError::conflict("The file changed meanwhile, so it was left as it is."));
+            }
+            check_room(&st, c, &f.owner_id, size_i - was, size)?;
+            Ok(f)
+        })
+        .await?;
+    let dest = disk_path_of(&state.cfg, &f);
     let tmp = dest.with_extension(format!("{}.tmp", crate::util::random_hex(6)));
     let iv_hex = if f.is_encrypted { crate::util::random_hex(16) } else { f.iv_hex.clone() };
     let cipher = f.is_encrypted.then(|| crypto::ctr_at(&state.cfg.key(), &crypto::iv_from_hex(&iv_hex), 0));
@@ -255,21 +362,33 @@ pub async fn replace_file(state: &AppState, f: &FileRow, src: &Path, filename: O
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
     }
-    let (id, owner, name, m) = (f.id.clone(), f.owner_id.clone(), filename.map(str::to_owned), mime.map(str::to_owned));
-    state
-        .db
-        .tx(move |c| {
-            c.execute(
-                "UPDATE files SET size_bytes = ?, iv_hex = ?, filename = COALESCE(?, filename), mime_type = COALESCE(?, mime_type) WHERE id = ?",
-                params![size_i, iv_hex, name, m, id],
-            )?;
-            usage::add(c, &owner, delta)?;
-            Ok(())
-        })
-        .await?;
+    let (id, name, m) = (f.id.clone(), filename.map(str::to_owned), mime.map(str::to_owned));
+    let row = state.db.tx(move |c| set_contents(c, &id, size_i, &iv_hex, name.as_deref(), m.as_deref())).await?;
     super::thumbs::purge(&state.cfg, &f.owner_id, &f.id);
-    let id = f.id.clone();
-    state.db.call(move |c| file_by_id(c, &id)?.ok_or_else(AppError::internal)).await
+    row.ok_or_else(|| {
+        // purged while the data was written: nothing points at it any more
+        let _ = std::fs::remove_file(&dest);
+        AppError::not_found("The file was deleted meanwhile.")
+    })
+}
+
+/// Point a file's row at its new contents and move the counter by the difference. None when the file is
+/// gone (then the counter already is right).
+pub fn set_contents(
+    c: &Connection,
+    id: &str,
+    size: i64,
+    iv_hex: &str,
+    filename: Option<&str>,
+    mime: Option<&str>,
+) -> AppResult<Option<FileRow>> {
+    let Some(before) = file_by_id(c, id)? else { return Ok(None) };
+    c.execute(
+        "UPDATE files SET size_bytes = ?, iv_hex = ?, filename = COALESCE(?, filename), mime_type = COALESCE(?, mime_type) WHERE id = ?",
+        params![size, iv_hex, filename, mime, id],
+    )?;
+    usage::add(c, &before.owner_id, size - before.size_bytes)?;
+    Ok(file_by_id(c, id)?)
 }
 
 #[cfg(test)]
@@ -282,5 +401,18 @@ mod tests {
         assert_eq!(segment(".."), "_invalid_");
         assert_eq!(segment("a/b"), "_invalid_");
         assert_eq!(segment(""), "_invalid_");
+    }
+
+    #[tokio::test]
+    async fn one_change_to_a_file_at_a_time() {
+        let locks = FileLocks::default();
+        let first = locks.lock("a").await;
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(20), locks.lock("a")).await.is_err());
+        drop(locks.lock("b").await);
+        drop(first);
+        drop(locks.lock("a").await);
+        // finished ones aren't kept
+        drop(locks.lock("c").await);
+        assert_eq!(locks.0.lock().unwrap().len(), 1);
     }
 }

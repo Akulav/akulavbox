@@ -73,7 +73,7 @@ pub fn command(bin: &str, args: &[String]) -> Command {
     };
     all.extend(args.iter().cloned());
     #[cfg(unix)]
-    let mut cmd = if which("nice") {
+    let mut cmd = if *NICE {
         let mut c = Command::new("nice");
         c.arg("-n").arg("10").arg(&program);
         c
@@ -90,6 +90,10 @@ pub fn command(bin: &str, args: &[String]) -> Command {
     }
     cmd
 }
+
+/// Looked up once: tools are started for every probe of every video.
+#[cfg(unix)]
+static NICE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| which("nice"));
 
 #[cfg(unix)]
 fn which(name: &str) -> bool {

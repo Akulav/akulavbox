@@ -148,12 +148,12 @@ All signed in; every query is scoped to the caller's own account.
 
 ### PATCH `/api/user/username`
 - **Body:** `{ username, password }`. **Answer:** `{ success: true, username, token }`.
-- **Errors:** 400 `The password is incorrect.`, a bad or taken name (1–32 letters, numbers, spaces, dots, dashes or underscores, unique in any case).
+- **Errors:** 400 `The password is incorrect.`, 429 after 10 wrong passwords in 15 minutes, a bad or taken name (1–32 letters, numbers, spaces, dots, dashes or underscores, unique in any case).
 - Sessions stay signed in (tokens name the account's id, not its name); this one gets a fresh token carrying the new name.
 
 ### PATCH `/api/user/password`
 - **Body:** `{ currentPassword, newPassword }` (8+ characters). **Answer:** `{ success: true, token }`.
-- **Errors:** 400 `Current password is incorrect`, too short.
+- **Errors:** 400 `Current password is incorrect`, too short; 429 after 10 wrong passwords in 15 minutes (counted together with the username change).
 - Raises `token_version`, which signs out every other browser and device; the caller gets a fresh token. When the caller is a device, that device is kept signed in.
 
 ### POST `/api/user/signout-others`
@@ -409,7 +409,7 @@ Songs are the audio files in the music folder. Playlists are ordered; removing a
 | --- | --- | --- | --- | --- |
 | GET | `/api/music/songs` | — | `{ songs: [{ …file, title, participants (artists), duration, thumb_file_id, … }], folderId }` | — |
 | POST | `/api/music/songs/{id}/cover` | `{ cover_file_id }` (an image; null clears) | `{ success: true }` | 404 `File not found`, `Image not found` |
-| GET | `/api/music/playlists` | — | `[{ id, title, favorite, cover_file_id, song_count, total_duration, display_cover_id }]` | — |
+| GET | `/api/music/playlists` | — | `[{ id, title, favorite, cover_file_id, song_count, total_duration, total_bytes, display_cover_id }]` | — |
 | POST | `/api/music/playlists` | `{ title }` | `{ success, id }` | 400 `Title is required` |
 | DELETE | `/api/music/playlists/{id}` | — | `{ success: true }` | 404 |
 | PATCH | `/api/music/playlists/{id}/title` | `{ title }` | `{ success: true }` | 400, 404 |
@@ -430,10 +430,10 @@ Paste a link; the server downloads it with yt-dlp (and ffmpeg) into the library.
 - **Answer:** `{ enabled, available, ytdlp, ffmpeg, av1, encode_av1, convert, installing, step, error }`. Tools are installed into `data/tools/` on first use (`AUTO_INSTALL_TOOLS`).
 
 ### GET `/api/downloads`
-- **Query:** `kind?` (`video`, `audio`, `xxx`). **Answer:** my unfinished jobs plus the 60 latest finished: `[{ id, url, kind, status, title, progress, speed, eta, error, file_id, created_at, … }]`. `status`: `queued`, `probing`, `downloading`, `encode_wait` (waiting for the AV1 encoder), `converting`, `processing`, `done`, `error`, `cancelled`, or `expanded` (a playlist that became one job per entry).
+- **Query:** `kind?` (`video`, `audio`, `xxx`). **Answer:** my unfinished jobs plus the 60 latest finished: `[{ id, url, kind, status, title, progress, speed, eta, error, file_id, created_at, … }]`. `status`: `queued`, `probing`, `downloading`, `encode_wait` (waiting for the AV1 encoder), `converting`, `processing`, `done`, `error`, `cancelled`, or `expanded` (a playlist that became one job per entry). `progress` and `speed` of running jobs come from memory, not the database.
 
 ### POST `/api/downloads`
-- **Body:** `{ url, kind }` (`video`, `audio`, or `xxx`: a video saved to the XXX section). Several links can be separated by spaces or lines. `akulavbox:video/<fileId>` re-queues a "save as song" conversion.
+- **Body:** `{ url, kind }` (`video`, `audio`, or `xxx`: a video saved to the XXX section). Several links can be separated by spaces or lines. `akulavbox:video/<fileId>` re-queues a video-to-song conversion (`?trash=1` at the end when its video goes to the trash afterwards).
 - **Answer:** `{ success, ids }`.
 - **Errors:** 400 `Paste a link first.`, a link that isn't allowed; 403 `Link downloads are turned off on this server.`, `The XXX section is turned off…`; 404 `That video is no longer in your library.`
 
@@ -445,7 +445,10 @@ Paste a link; the server downloads it with yt-dlp (and ffmpeg) into the library.
 - **Body:** `{ file_ids }`. **Answer:** `{ success, ids, skipped }`. Re-encodes my videos to AV1 in place; ones already AV1 or already queued are skipped, and the original is kept when AV1 isn't smaller. Needs `status.encode_av1`.
 
 ### POST `/api/downloads/from-videos`
-- **Body:** `{ file_ids }`. **Answer:** `{ success, ids }`. **Errors:** 400 `Pick one or more videos from your library.` Saves my videos' sound as songs (same title, creator, tags and artwork). Needs ffmpeg.
+- **Body:** `{ file_ids, delete_videos? }` (up to 5,000 ids; one listed twice counts once). **Answer:** `{ success, ids, skipped }`: the jobs, and how many videos already had one waiting.
+- **Errors:** 400 `Pick one or more videos from your library.`, more than 5,000, or every video already queued (`Those videos are already being saved as songs.`).
+- Saves my videos' sound as songs (same title, creator, tags and artwork), one job per video in the audio queue. Needs ffmpeg.
+- With `delete_videos: true` each video moves to the trash **after** its song is stored, in the same database transaction, and only when the song is as long as the video; otherwise the video stays. The finished job's `error` field carries the note (`The video is in the trash`, `Already in your music. The video is in the trash`, `The song is shorter than the video, so the video was kept`).
 
 ### GET · PUT · DELETE `/api/downloads/cookies`
 - **GET answer:** `{ saved, sites, updated_at }` (never the values). **PUT body:** `{ text }`: a Netscape `cookies.txt` or a JSON export. **DELETE answer:** `{ success }`.
@@ -522,7 +525,7 @@ Lets an AI app read, and when allowed change, every app of an account. **Auth: C
 ### POST `/api/connector/tools/{name}`
 - **Body:** the tool's arguments. **Answer:** `{ result }`. **Errors:** 400/403/404 `{ error }` as the tool's route answered; 429.
 
-**The tools.** Always: `akulavbox_account` (the account and its storage), `akulavbox_changes` (the account's change log for the apps the token may read), `akulavbox_devices` (signed-in devices). Trove (`box`): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), and with write `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash` (destructive). Tick (`tasks`): `tick_lists`, `tick_list_tasks`, and with write `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task` (destructive), `tick_create_list`. **How:** each tool calls the app's own route in the process (`ctx.call`), as the account, so it gets exactly the same checks as the page.
+**The tools.** Always: `akulavbox_account` (the account and its storage), `akulavbox_changes` (the account's change log for the apps the token may read), `akulavbox_devices` (signed-in devices). Trove (`box`): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), and with write `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash` (destructive), `trove_videos_to_songs` (destructive: it can move the videos to the trash, when asked). Tick (`tasks`): `tick_lists`, `tick_list_tasks`, and with write `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task` (destructive), `tick_create_list`. **How:** each tool calls the app's own route in the process (`ctx.call`), as the account, so it gets exactly the same checks as the page.
 
 ### The account's connector tokens
 

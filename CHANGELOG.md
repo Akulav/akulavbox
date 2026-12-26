@@ -2,6 +2,36 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.2.0] - 2026-12-26
+
+Convert many videos to songs at once, download a selection, music artwork shaped like video covers, sorting by size, and a round of bug, security and speed fixes.
+
+### Added
+- **Convert to songs**, a button in Videos: it works on everything shown, on a selection, or on a whole collection. It asks whether to keep the videos or delete them afterwards. A video goes to the trash (so it can be restored) only once its song is saved and complete. A bar shows how far the conversions are, and they go on if you close the page.
+- **Download the selection** in Videos, XXX, Books and Music: one file as it is, several as one zip. Collections and playlists have "Download all", and songs have "Download" in their menu.
+- **Sort by size**, largest or smallest first, in Videos, XXX, Books and Music, with the size shown on each item. Creators, artists and playlists can be sorted by number of items, name, size or length.
+- Videos can be selected inside a collection too, to download, convert, edit or remove several at once. The selection bar shows the total size.
+- The AI connector has a `trove_videos_to_songs` tool.
+
+### Changed
+- **Music artwork has the shape and size of video covers** in Artists, Playlists, song lists and the player. A wide picture fills the frame; a square album cover is shown whole over a blurred copy of itself.
+- **Far fewer disk writes.** The progress of downloads and conversions is kept in memory instead of being saved several times a second. Emptying a trash of 400 files writes 0.2 MB instead of 24 MB and is almost three times as fast. Uploads use a third fewer write calls and add one line to the change log, not one per piece. Temporary copies for conversions are no longer forced to the disk.
+- Reading an uploaded video's format decrypts only its start and end (32 MB at most, for nearly every video) instead of all of it.
+- New thumbnails are sent straight from memory, and pages ask for a long queue's progress less often.
+
+### Fixed
+- **Zip downloads with videos, music, photos or other compressed files stopped at the first such file**, leaving an empty or incomplete zip. They hold everything again.
+- A zip or full backup download that fails halfway is now reported as failed by the browser, instead of looking like a finished file.
+- Two changes to the same file at once (sharing it while it is saved, trimmed or converted) could leave it unreadable; they now wait for each other.
+- The storage counter could drift when a file was deleted while it was being replaced.
+- After a dropped connection the server could think it was still busy and never release memory when quiet.
+- The tick on a selected video was hard to see on dark covers.
+
+### Security
+- **ffmpeg only opens real media files.** An uploaded "video" that was really a script or playlist could make it read other files on the server or contact addresses on your network.
+- Changing the password or username limits wrong guesses of the current password (10 in 15 minutes), and many sign-in attempts sent at the same moment can no longer get past the limit.
+- The storage check never follows an account or file id from a restored backup outside the storage folder.
+
 ## [11.1.1] - 2026-12-21
 
 Documentation and release tooling only: the server and the pages are unchanged.

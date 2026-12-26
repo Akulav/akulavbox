@@ -92,6 +92,12 @@ export function downloadUrl(url) {
 }
 
 /** Download files and folders as one zip (a form POST, so the browser streams it to disk) */
+/** Save one or many files to this device: one as it is, several in a single zip. */
+export function downloadFiles(ids, name) {
+  if (ids.length === 1) downloadUrl(fileUrl(ids[0], { download: true }));
+  else if (ids.length) downloadZip({ files: ids, name });
+}
+
 export function downloadZip({ files = [], folders = [], name = 'Trove download' }) {
   const form = document.createElement('form');
   form.method = 'POST'; form.action = '/api/zip'; form.style.display = 'none';

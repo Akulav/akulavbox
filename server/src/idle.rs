@@ -20,14 +20,10 @@ impl Idle {
         Arc::new(Self { in_flight: AtomicI64::new(0), epoch: AtomicU64::new(0), wake: Notify::new() })
     }
 
-    pub fn begin(&self) {
+    /// A request in flight, until the guard is dropped (also when the client hangs up half-way).
+    pub fn busy(self: &Arc<Self>) -> Busy {
         self.in_flight.fetch_add(1, Ordering::SeqCst);
-    }
-
-    pub fn end(&self) {
-        self.in_flight.fetch_sub(1, Ordering::SeqCst);
-        self.epoch.fetch_add(1, Ordering::SeqCst);
-        self.wake.notify_one();
+        Busy(Arc::clone(self))
     }
 
     /// Runs `release` once after each quiet spell of `after`.
@@ -50,6 +46,33 @@ impl Idle {
     }
 }
 
+pub struct Busy(Arc<Idle>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.in_flight.fetch_sub(1, Ordering::SeqCst);
+        self.0.epoch.fetch_add(1, Ordering::SeqCst);
+        self.0.wake.notify_one();
+    }
+}
+
 pub fn after() -> Duration {
     Duration::from_secs(crate::config::env_num("IDLE_RELEASE_SECONDS", 120_u64).max(10))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_dropped_request_is_over() {
+        let idle = Idle::new();
+        let i = Arc::clone(&idle);
+        let request = async move {
+            let _busy = i.busy();
+            std::future::pending::<()>().await;
+        };
+        assert!(tokio::time::timeout(Duration::from_millis(10), request).await.is_err());
+        assert_eq!(idle.in_flight.load(Ordering::SeqCst), 0);
+    }
 }

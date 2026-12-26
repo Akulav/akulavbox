@@ -1,22 +1,23 @@
 //! Opening files: the viewer stream, thumbnails (made on the server, or uploaded by the browser for
 //! formats the server can't decode), natural image sizes measured in the browser, and trash routes.
 
-use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use axum::{Extension, Json};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::auth::User;
+use crate::changes::Quiet;
 use crate::db::{one, scalar};
 use crate::error::{AppError, AppResult};
 use crate::http::{JsonBody, Query};
 use crate::state::AppState;
 use crate::trove::library;
 use crate::trove::serve::serve_file;
-use crate::trove::storage::{FileRow, disk_path_of};
+use crate::trove::storage::{FileRow, disk_path_of, purge_files};
 use crate::trove::{thumbs, trash};
 
 fn file_of(c: &Connection, id: &str, user: &str) -> rusqlite::Result<Option<FileRow>> {
@@ -87,7 +88,7 @@ pub async fn put_thumb(
     q: Query,
     headers: HeaderMap,
     body: Bytes,
-) -> AppResult<Json<Value>> {
+) -> AppResult<(Extension<Quiet>, Json<Value>)> {
     let ctype = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
     if !["image/webp", "image/jpeg", "image/png"].iter().any(|t| ctype.starts_with(t)) {
         return Err(AppError::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("Unsupported Media Type: {ctype}")));
@@ -105,7 +106,8 @@ pub async fn put_thumb(
     let dim = |k: &str| q.get(k).and_then(|v| v.parse::<f64>().ok()).filter(|n| *n > 0.0);
     let dims = dim("ow").zip(dim("oh"));
     thumbs::store(&state, &f, width, &body, dims).await?;
-    Ok(Json(json!({ "success": true })))
+    // a preview is made by the page by itself: not a change to log
+    Ok((Extension(Quiet), Json(json!({ "success": true }))))
 }
 
 /// Remember natural sizes measured in the browser: { items: [{ id, w, h }] }.
@@ -198,25 +200,11 @@ pub async fn trash_restore(State(state): State<AppState>, User(u): User, body: J
 /// Delete for good: { files: [], folders: [] }.
 pub async fn trash_delete(State(state): State<AppState>, User(u): User, body: JsonBody) -> AppResult<Json<Value>> {
     let (files, folders) = (list(body.get("files")), list(body.get("folders")));
-    let cfg = state.cfg.clone();
-    let n = state
-        .db
-        .call(move |c| {
-            let mut n = 0;
-            for id in &folders {
-                n += i32::from(trash::purge_trashed_folder(&cfg, c, id, &u.id)?);
-            }
-            for id in &files {
-                n += i32::from(trash::purge_trashed_file(&cfg, c, id, &u.id)?);
-            }
-            Ok(n)
-        })
-        .await?;
+    let n = purge_files(&state, move |c| trash::take(c, &u.id, &folders, &files)).await?;
     Ok(Json(json!({ "success": true, "deleted": n })))
 }
 
 pub async fn trash_empty(State(state): State<AppState>, User(u): User) -> AppResult<Json<Value>> {
-    let cfg = state.cfg.clone();
-    let n = state.db.call(move |c| Ok(trash::empty(&cfg, c, &u.id)?)).await?;
+    let n = purge_files(&state, move |c| trash::take_all(c, &u.id)).await?;
     Ok(Json(json!({ "success": true, "deleted": n })))
 }

@@ -190,6 +190,22 @@ pub fn tools() -> Vec<Tool> {
             required: &[],
             run: |ctx, a| Box::pin(trash(ctx, a)),
         },
+        Tool {
+            name: "trove_videos_to_songs",
+            app: Some("box"),
+            write: true,
+            destructive: true,
+            title: "Convert videos to songs",
+            description: "Save the sound of videos from the Videos library as songs in Music (same title, creator, tags and artwork). Runs in the background; the songs appear in Music as they finish. With delete_videos, each video moves to the trash once its song is saved: only when the user asked for that.",
+            input: || {
+                json!({
+                    "file_ids": { "type": "array", "items": { "type": "string" }, "description": "Ids from trove_library with section videos" },
+                    "delete_videos": { "type": "boolean", "default": false },
+                })
+            },
+            required: &["file_ids"],
+            run: |ctx, a| Box::pin(videos_to_songs(ctx, a)),
+        },
     ]
 }
 
@@ -346,4 +362,10 @@ async fn move_items(ctx: Ctx, a: Value) -> ToolResult {
 async fn trash(ctx: Ctx, a: Value) -> ToolResult {
     let body = json!({ "files": list_arg(a.get("file_ids")), "folders": list_arg(a.get("folder_ids")) });
     ctx.call("box", Method::POST, "/api/items/trash", Payload::Json(body)).await
+}
+
+async fn videos_to_songs(ctx: Ctx, a: Value) -> ToolResult {
+    let body = json!({ "file_ids": list_arg(a.get("file_ids")), "delete_videos": a["delete_videos"].as_bool().unwrap_or(false) });
+    let r = ctx.call("box", Method::POST, "/api/downloads/from-videos", Payload::Json(body)).await?;
+    Ok(json!({ "converting": r["ids"].as_array().map_or(0, Vec::len), "skipped": r["skipped"] }))
 }

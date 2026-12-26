@@ -88,6 +88,8 @@ pub async fn playlists(State(state): State<AppState>, User(u): User) -> AppResul
                    (SELECT COUNT(*) FROM playlist_songs ps JOIN files f ON f.id = ps.file_id WHERE ps.playlist_id = p.id AND f.trashed_at IS NULL) AS song_count,
                    (SELECT COALESCE(SUM(m.duration), 0) FROM playlist_songs ps JOIN files f ON f.id = ps.file_id LEFT JOIN media_meta m ON m.file_id = f.id
                      WHERE ps.playlist_id = p.id AND f.trashed_at IS NULL) AS total_duration,
+                   (SELECT COALESCE(SUM(f.size_bytes), 0) FROM playlist_songs ps JOIN files f ON f.id = ps.file_id
+                     WHERE ps.playlist_id = p.id AND f.trashed_at IS NULL) AS total_bytes,
                    -- like video collections: the playlist's own artwork, else that of its first song that has some
                    COALESCE(p.cover_file_id, (SELECT sc.cover_file_id FROM playlist_songs ps JOIN files f ON f.id = ps.file_id
                      JOIN song_covers sc ON sc.file_id = ps.file_id JOIN files c ON c.id = sc.cover_file_id AND c.trashed_at IS NULL

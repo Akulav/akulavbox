@@ -9,6 +9,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use super::devices::CurrentDevice;
+use super::login::confirm_password;
 use crate::activity;
 use crate::auth::{self, PASSWORD_MIN, User};
 use crate::db::{one, scalar};
@@ -107,7 +108,7 @@ pub async fn password(
     }
     let current = body.get("currentPassword").filter(|v| js::truthy(Some(v))).map(|v| js::string(Some(v))).unwrap_or_default();
     let ok = match password_hash_of(&state, &u.id).await? {
-        Some((_, hash)) => auth::verify_password(current, hash).await,
+        Some((_, hash)) => confirm_password(&state, &u.id, current, hash).await?,
         None => false,
     };
     if !ok {
@@ -140,7 +141,7 @@ pub async fn username(State(state): State<AppState>, ctx: Ctx, User(u): User, bo
     }
     let pw = body.get("password").filter(|v| js::truthy(Some(v))).map(|v| js::string(Some(v))).unwrap_or_default();
     let Some((before, hash)) = password_hash_of(&state, &u.id).await? else { return Err(AppError::bad("The password is incorrect.")) };
-    if !auth::verify_password(pw, hash).await {
+    if !confirm_password(&state, &u.id, pw, hash).await? {
         return Err(AppError::bad("The password is incorrect."));
     }
     if before != name {

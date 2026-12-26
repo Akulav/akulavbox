@@ -25,6 +25,11 @@ use crate::state::AppState;
 
 pub const VIA_HEADER: &str = "x-akb-via";
 
+/// In a response's extensions: this one isn't a change worth a row (a chunk of an upload that goes on, a
+/// preview the page made by itself).
+#[derive(Clone, Copy)]
+pub struct Quiet;
+
 /// One-time ids → label, for requests the connector makes; forgotten after a minute.
 #[derive(Default)]
 pub struct Via(Mutex<HashMap<String, (String, Instant)>>);
@@ -173,7 +178,7 @@ pub async fn hook(State(state): State<AppState>, req: Request, next: Next) -> Re
     };
     let headers = parts.headers.clone();
     let res = next.run(Request::from_parts(parts, body)).await;
-    if res.status().as_u16() >= 400 {
+    if res.status().as_u16() >= 400 || res.extensions().get::<Quiet>().is_some() {
         return res;
     }
 

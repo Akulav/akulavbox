@@ -129,8 +129,10 @@ async fn export_route(State(state): State<AppState>, ctx: Ctx, auth: TokenAuth, 
     let (out, stream) = BodyWriter::channel();
     let st = state.clone();
     tokio::task::spawn_blocking(move || {
+        let cut = out.clone();
         if let Err(e) = export::write(&st.cfg, &st.db, &pass, out, &AtomicU64::new(0)) {
             tracing::error!("backup export failed: {e:#}");
+            cut.fail("backup export failed"); // so an incomplete backup is never taken for a whole one
         }
     });
     Ok((

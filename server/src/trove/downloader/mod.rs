@@ -4,8 +4,13 @@
 //! A playlist or channel link turns into one job per entry. Finished media is encrypted into the
 //! Videos or Music folder with its title, creator, date, length and cover.
 //!
-//! Internal jobs have urls of their own: `akulavbox:video/<fileId>` (save a video's sound as a song),
+//! Internal jobs have urls of their own: `akulavbox:video/<fileId>` (save a video's sound as a song; with
+//! `?trash=1` the video goes to the trash once the song is stored),
 //! `akulavbox:trim/<fileId>?s=…&e=…&exact=0|1&copy=0|1`, `akulavbox:av1/<fileId>`.
+//!
+//! The table holds what must survive a restart: a job's status and details. How far a running job is and
+//! how fast it goes changes every second and stays in memory (`Live`), so a download doesn't keep the
+//! disk busy with it.
 
 mod jobs;
 pub mod links;
@@ -28,7 +33,7 @@ use crate::config::env_num;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
-pub static CONVERT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^akulavbox:video/([\w-]{1,64})$").expect("valid regex"));
+pub static CONVERT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^akulavbox:video/([\w-]{1,64})(\?trash=1)?$").expect("valid regex"));
 pub static TRIM_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^akulavbox:trim/([\w-]{1,64})\?(s=[\d.]+&e=[\d.]+&exact=[01]&copy=[01])$").expect("valid regex"));
 pub static AV1_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^akulavbox:av1/([\w-]{1,64})$").expect("valid regex"));
@@ -114,6 +119,14 @@ impl Settings {
     }
 }
 
+/// Where a running job is now.
+#[derive(Clone, Copy)]
+pub struct Live {
+    pub progress: f64,
+    /// Bytes a second, for downloads.
+    pub speed: Option<f64>,
+}
+
 /// A tool running for a job, for cancelling and for Server settings.
 pub struct Running {
     pub name: &'static str,
@@ -127,6 +140,7 @@ pub struct Downloader {
     detected: RwLock<Option<Detected>>,
     detecting: tokio::sync::Mutex<()>,
     pub running: Mutex<HashMap<String, Running>>,
+    live: Mutex<HashMap<String, Live>>,
     /// Jobs holding one of the download slots. A job gives its slot back while it waits for the
     /// (one-at-a-time) AV1 encoder, so downloads keep flowing meanwhile.
     slots: Mutex<HashSet<String>>,
@@ -185,6 +199,7 @@ impl Downloader {
             detected: RwLock::new(None),
             detecting: tokio::sync::Mutex::new(()),
             running: Mutex::new(HashMap::new()),
+            live: Mutex::new(HashMap::new()),
             slots: Mutex::new(HashSet::new()),
             encoder: tokio::sync::Mutex::new(()),
             encode_waiting: AtomicUsize::new(0),
@@ -246,6 +261,25 @@ impl Downloader {
     /// Start the next queued jobs.
     pub fn kick(&self) {
         self.pump.notify_one();
+    }
+
+    pub fn set_live(&self, id: &str, now: Live) {
+        lock(&self.live).insert(id.to_owned(), now);
+    }
+
+    pub fn clear_live(&self, id: &str) {
+        lock(&self.live).remove(id);
+    }
+
+    /// Put the running jobs' progress into rows read from the table.
+    pub fn add_live(&self, rows: &mut [Value]) {
+        let live = lock(&self.live);
+        for r in rows.iter_mut().filter(|r| r["status"].as_str().is_some_and(|s| ACTIVE.contains(&s))) {
+            if let Some(l) = r["id"].as_str().and_then(|id| live.get(id)).copied() {
+                r["progress"] = json!(l.progress);
+                r["speed"] = json!(l.speed);
+            }
+        }
     }
 
     pub fn release_slot(&self, id: &str) {
@@ -407,6 +441,7 @@ fn pump_loop(state: AppState) {
                             .await;
                     }
                     lock(&st.jobs.downloader.running).remove(&id);
+                    st.jobs.downloader.clear_live(&id);
                     st.jobs.downloader.release_slot(&id);
                     st.jobs.downloader.kick();
                 });
@@ -450,23 +485,40 @@ fn title_or_name(v: &Value) -> String {
     if t.is_empty() { base_name(&crate::js::string(v.get("filename"))) } else { t }
 }
 
-/// Queue "save as song" for videos the account owns; the new job ids.
-pub fn add_conversions(c: &Connection, owner: &str, file_ids: &[String]) -> AppResult<Vec<String>> {
+/// Videos one request may queue.
+pub const BATCH_MAX: usize = 5000;
+
+/// The internal jobs of an account that aren't finished yet, by url.
+fn open_jobs(c: &Connection, owner: &str) -> rusqlite::Result<HashSet<String>> {
+    c.prepare_cached(&format!("SELECT url FROM downloads WHERE owner_id = ? AND status IN {ACTIVE_SQL} AND url LIKE 'akulavbox:%'"))?
+        .query_map([owner], |r| r.get(0))?
+        .collect()
+}
+
+/// Queue "save as song" for videos the account owns. `trash`: move each video to the trash once its song
+/// is stored. Videos already waiting are skipped. Returns (the new job ids, skipped).
+pub fn add_conversions(c: &Connection, owner: &str, file_ids: &[String], trash: bool) -> AppResult<(Vec<String>, i64)> {
     let videos = ensure_system_folder(c, owner, "videos")?;
+    let open = open_jobs(c, owner)?;
     let mut ids = Vec::new();
+    let mut skipped = 0;
     let mut seen = HashSet::new();
-    for fid in file_ids.iter().filter(|f| seen.insert((*f).clone())).take(500) {
+    for fid in file_ids.iter().filter(|f| seen.insert(f.as_str())).take(BATCH_MAX) {
         let v = crate::db::one(
             c,
             "SELECT f.id, f.filename, m.title FROM files f LEFT JOIN media_meta m ON m.file_id = f.id
              WHERE f.id = ? AND f.owner_id = ? AND f.folder_id = ? AND f.trashed_at IS NULL",
             params![fid, owner, videos],
         )?;
-        if let Some(v) = v {
-            ids.push(add_job(c, owner, &format!("akulavbox:video/{}", crate::js::string(v.get("id"))), "audio", Some(&title_or_name(&v)))?);
+        let Some(v) = v else { continue };
+        let (keep, drop) = (format!("akulavbox:video/{fid}"), format!("akulavbox:video/{fid}?trash=1"));
+        if open.contains(&keep) || open.contains(&drop) {
+            skipped += 1;
+            continue;
         }
+        ids.push(add_job(c, owner, if trash { &drop } else { &keep }, "audio", Some(&title_or_name(&v)))?);
     }
-    Ok(ids)
+    Ok((ids, skipped))
 }
 
 /// My video sections: folder id → job kind (the XXX folder only once the section was used).
@@ -512,10 +564,11 @@ pub fn add_trim(c: &Connection, owner: &str, file_id: &str, start: f64, end: f64
 /// are skipped. Returns (ids, skipped).
 pub fn add_av1(c: &Connection, owner: &str, file_ids: &[String]) -> AppResult<(Vec<String>, i64)> {
     let sections = video_sections(c, owner)?;
+    let open = open_jobs(c, owner)?;
     let mut ids = Vec::new();
     let mut skipped = 0;
     let mut seen = HashSet::new();
-    for fid in file_ids.iter().filter(|f| seen.insert((*f).clone())).take(500) {
+    for fid in file_ids.iter().filter(|f| seen.insert(f.as_str())).take(BATCH_MAX) {
         let v = crate::db::one(
             c,
             "SELECT f.id, f.filename, f.folder_id, m.title, m.video_codec FROM files f LEFT JOIN media_meta m ON m.file_id = f.id
@@ -525,13 +578,7 @@ pub fn add_av1(c: &Connection, owner: &str, file_ids: &[String]) -> AppResult<(V
         let Some(v) = v else { continue };
         let Some(kind) = sections.get(v["folder_id"].as_str().unwrap_or("")).copied() else { continue };
         let url = format!("akulavbox:av1/{}", crate::js::string(v.get("id")));
-        let queued = c
-            .query_row(&format!("SELECT 1 FROM downloads WHERE owner_id = ? AND url = ? AND status IN {ACTIVE_SQL}"), [owner, &url], |_| {
-                Ok(())
-            })
-            .optional()?
-            .is_some();
-        if v["video_codec"].as_str() == Some("av1") || queued {
+        if v["video_codec"].as_str() == Some("av1") || open.contains(&url) {
             skipped += 1;
             continue;
         }
@@ -543,7 +590,7 @@ pub fn add_av1(c: &Connection, owner: &str, file_ids: &[String]) -> AppResult<(V
 /// Re-queue an internal job (a retry from the downloads list) after checking ownership.
 pub fn add_internal(c: &Connection, owner: &str, url: &str) -> AppResult<Option<String>> {
     if let Some(m) = CONVERT_RE.captures(url) {
-        return Ok(add_conversions(c, owner, &[m[1].to_owned()])?.into_iter().next());
+        return Ok(add_conversions(c, owner, &[m[1].to_owned()], m.get(2).is_some())?.0.into_iter().next());
     }
     if let Some(m) = AV1_RE.captures(url) {
         return Ok(add_av1(c, owner, &[m[1].to_owned()])?.0.into_iter().next());
@@ -610,4 +657,18 @@ pub fn cancel(state: &AppState, c: &Connection, id: &str, owner: &str) -> rusqli
 
 pub fn clear_finished(c: &Connection, owner: &str) -> rusqlite::Result<usize> {
     c.execute("DELETE FROM downloads WHERE owner_id = ? AND status IN ('done', 'error', 'cancelled', 'expanded')", [owner])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_conversion_remembers_what_to_do_with_the_video() {
+        let trash = |url: &str| CONVERT_RE.captures(url).map(|m| (m[1].to_owned(), m.get(2).is_some()));
+        assert_eq!(trash("akulavbox:video/abc-1"), Some(("abc-1".into(), false)));
+        assert_eq!(trash("akulavbox:video/abc-1?trash=1"), Some(("abc-1".into(), true)));
+        assert_eq!(trash("akulavbox:video/abc-1?trash=0"), None);
+        assert!(!is_internal("akulavbox:video/../x"));
+    }
 }
