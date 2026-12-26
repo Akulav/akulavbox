@@ -12,6 +12,7 @@
 //! how fast it goes changes every second and stays in memory (`Live`), so a download doesn't keep the
 //! disk busy with it.
 
+mod creator;
 mod jobs;
 pub mod links;
 pub mod meta;
@@ -32,6 +33,7 @@ use super::tools::{Tools, exec_text};
 use crate::config::env_num;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+pub use creator::creator_link;
 
 pub static CONVERT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^akulavbox:video/([\w-]{1,64})(\?trash=1)?$").expect("valid regex"));
 pub static TRIM_RE: LazyLock<Regex> =
@@ -147,6 +149,8 @@ pub struct Downloader {
     /// One encode at a time: AV1 encoding uses every core it is given.
     pub encoder: tokio::sync::Mutex<()>,
     pub encode_waiting: AtomicUsize,
+    /// Creator pages looked up at the same time (each one runs yt-dlp).
+    lookups: tokio::sync::Semaphore,
     pump: Notify,
     probing: tokio::sync::Mutex<()>,
 }
@@ -203,6 +207,7 @@ impl Downloader {
             slots: Mutex::new(HashSet::new()),
             encoder: tokio::sync::Mutex::new(()),
             encode_waiting: AtomicUsize::new(0),
+            lookups: tokio::sync::Semaphore::new(2),
             pump: Notify::new(),
             probing: tokio::sync::Mutex::new(()),
         }
@@ -345,7 +350,7 @@ pub fn start(state: &AppState) {
         if let Ok(entries) = std::fs::read_dir(&st.cfg.temp_dir) {
             for e in entries.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
-                if name.strip_prefix("dl-").is_some_and(|id| !resumable.contains(id)) {
+                if name.starts_with("creator-") || name.strip_prefix("dl-").is_some_and(|id| !resumable.contains(id)) {
                     let _ = std::fs::remove_dir_all(e.path());
                 }
             }

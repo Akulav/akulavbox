@@ -207,6 +207,12 @@ pub async fn patch_meta(State(state): State<AppState>, User(u): User, Path(file)
     Ok(Json(out))
 }
 
+/// The page of an item's creator on the site it came from, looked up when it isn't known yet.
+pub async fn creator(State(state): State<AppState>, User(u): User, Path(file): Path<String>) -> AppResult<Json<Value>> {
+    let url = crate::trove::downloader::creator_link(&state, &u.id, &file).await?;
+    Ok(Json(json!({ "creator_url": url })))
+}
+
 /// Bulk edit: add or remove participants and tags, or set shared fields, on many files at once.
 pub async fn bulk_meta(State(state): State<AppState>, User(u): User, body: JsonBody) -> AppResult<Json<Value>> {
     let ids: Vec<String> = body

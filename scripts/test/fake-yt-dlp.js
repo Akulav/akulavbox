@@ -32,6 +32,7 @@ if (args.includes('-J')) {
         ...(/p2/.test(url) ? [{ url: 'https://example.com/v/third', title: 'Third', id: 'third', ie_key: 'Fake' }] : [])] }));
   } else {
     console.log(JSON.stringify({ id, title: `Test video ${id}`, track: `Test song ${id}`, uploader: 'Test Creator', channel: 'Test Creator',
+      ...(/nopage/.test(url) ? {} : { uploader_url: 'https://example.com/@test-creator' }),
       artist: 'Test Artist', album: 'Test Album', duration: 42, upload_date: '20260102', tags: ['demo', 'test'],
       description: 'A test download. #Cooking #2026 more at https://example.com/#anchor', categories: ['Education'], extractor_key: 'Fake', webpage_url: url }));
   }

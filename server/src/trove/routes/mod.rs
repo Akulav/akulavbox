@@ -113,6 +113,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/library/folder/{key}", get(library::folder))
         .route("/api/library/meta/bulk", post(library::bulk_meta))
         .route("/api/library/meta/{file}", patch(library::patch_meta))
+        .route("/api/library/creator/{file}", post(library::creator))
         .route("/api/library/{section}", get(library::section))
         .route("/api/media-collections", get(library::collections).post(library::create_collection))
         .route("/api/media-collections/{id}", patch(library::update_collection).delete(library::delete_collection))

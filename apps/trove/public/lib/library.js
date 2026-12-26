@@ -48,6 +48,33 @@ export const displayTitle = (item) => (item && (item.title || (item.filename || 
 export const saveMeta = (fileId, patch) => api(`/api/library/meta/${fileId}`, { method: 'PATCH', body: patch });
 export const bulkMeta = (body) => api('/api/library/meta/bulk', { method: 'POST', body });
 
+// ---------- where a download came from ----------
+const SITES = { 'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'pornhub.com': 'Pornhub', 'pornhub.org': 'Pornhub', 'xhamster.com': 'xHamster', 'xvideos.com': 'XVideos', 'spankbang.com': 'SpankBang', 'redtube.com': 'RedTube', 'vimeo.com': 'Vimeo', 'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'twitter.com': 'X', 'x.com': 'X', 'reddit.com': 'Reddit', 'soundcloud.com': 'SoundCloud', 'dailymotion.com': 'Dailymotion', 'twitch.tv': 'Twitch', 'facebook.com': 'Facebook' };
+/** The site of a web link ("YouTube", or its address when it has no known name); '' for anything else */
+export function siteOf(url) {
+  if (!/^https?:\/\//i.test(url || '')) return '';
+  try {
+    // www., mobile and language addresses (de.pornhub.com) are the same site
+    const host = new URL(url).hostname.replace(/^(www|m|mobile|music|[a-z]{2})\.(?=.+\.)/, '');
+    return SITES[host] || host;
+  } catch (e) { return ''; }
+}
+/**
+ * One item per site this person's downloads came from, to reach their page there. A download's creator
+ * is its first name; people added after it have no page of their own.
+ */
+export function creatorItems(items, person) {
+  const who = (person || '').toLowerCase();
+  const by = new Map();
+  if (who) for (const it of items) {
+    const site = siteOf(it.source_url);
+    if (!site || it.creator_url === '' || (it.participants?.[0] || '').toLowerCase() !== who) continue;
+    const cur = by.get(site);
+    if (!cur || (!cur.creator_url && it.creator_url)) by.set(site, it);
+  }
+  return [...by.values()];
+}
+
 // ffprobe codec names -> what people know them as
 const CODECS = { av1: 'AV1', h264: 'H.264', hevc: 'HEVC', vp9: 'VP9', vp8: 'VP8', mpeg4: 'MPEG-4', mpeg2video: 'MPEG-2', mpeg1video: 'MPEG-1', wmv3: 'WMV', vc1: 'VC-1', prores: 'ProRes', theora: 'Theora', mjpeg: 'MJPEG' };
 /** A video's format for its badge: the codec once the server has read it, else the file type ("WEBM") */

@@ -37,6 +37,7 @@ pub const STEPS: &[Step] = &[
     Step { name: "every account can use every app", up: drop_user_apps },
     Step { name: "e-Management and Purse removed", up: retire_documents_budget },
     Step { name: "device sign-ins for native apps (rotating refresh tokens)", up: device_sessions },
+    Step { name: "the creator's page of a download", up: creator_url },
 ];
 
 pub fn latest() -> i64 {
@@ -485,6 +486,11 @@ fn device_sessions(db: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_device_sessions_prev ON device_sessions(prev_refresh_hash);
         ",
     )
+}
+
+fn creator_url(db: &Connection) -> rusqlite::Result<()> {
+    // where the creator of a download lives on its site; NULL = never looked, '' = the site names none
+    add_column(db, "media_meta", "creator_url", "TEXT")
 }
 
 #[cfg(test)]

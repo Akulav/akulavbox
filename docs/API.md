@@ -352,11 +352,12 @@ The library sections (photos, videos, music, books, XXX) are views of locked fol
 | Method | Path | Input | Answer | Errors |
 | --- | --- | --- | --- | --- |
 | GET | `/api/library/folder/{key}` | `key`: `gallery`, `music`, `music_art`, `videos`, `video_covers`, `books`, `book_covers`, `xxx`, `xxx_covers` | `{ id }`, the folder (made on first use) | 404 `Unknown folder`, 403 |
-| GET | `/api/library/{section}` | `section`: `photos`, `videos`, `books`, `music`, `xxx` | `{ folderId, items: [{ …file, title, participants, tags, details, date, series, rating, duration, thumb_file_id, progress, width, height }] }` | 404 `Unknown section`, 403 |
+| GET | `/api/library/{section}` | `section`: `photos`, `videos`, `books`, `music`, `xxx` | `{ folderId, items: [{ …file, title, participants, tags, details, date, series, rating, duration, thumb_file_id, progress, width, height, source_url, creator_url }] }` | 404 `Unknown section`, 403 |
 | PATCH | `/api/library/meta/{file}` | Any of `title, participants, tags, details, date, series, rating, duration, thumb_file_id, progress, width, height` | The stored details | 404 `File not found` |
+| POST | `/api/library/creator/{file}` | — | `{ creator_url }`: the page of a download’s creator on its site, looked up with yt-dlp (up to a minute) when it isn’t known yet; `""` when the site names none, `null` when it couldn’t be looked up now | 404 `File not found`, 400 `This file wasn’t downloaded from a link.` |
 | POST | `/api/library/meta/bulk` | `{ file_ids, add_participants, remove_participants, add_tags, remove_tags, set: { … } }` | `{ success, updated }` | 400 `No files selected` |
 
-`progress` is where playback or reading stopped, so it carries across devices.
+`progress` is where playback or reading stopped, so it carries across devices. `source_url` is the link an item was downloaded from. `creator_url` is as above, with `null` also for downloads from before 11.3 that nobody has asked about.
 
 ## Trove: video and book collections
 

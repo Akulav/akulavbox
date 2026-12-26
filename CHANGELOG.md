@@ -2,6 +2,14 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.3.0] - 2026-12-26
+
+A button to a creator's own page on YouTube, Pornhub or wherever the video came from.
+
+### Added
+- **Creator on YouTube / Pornhub / …**, a button in the details of a downloaded video, and above the videos of a creator (one for each site they came from). It opens the creator's own page in a new tab. It works in Videos and XXX.
+- It works for videos you already have: the first click looks the page up from the original link, which takes a few seconds, and remembers it. When a site doesn't say who the creator is, or the video is gone, it opens the video's page instead.
+
 ## [11.2.0] - 2026-12-26
 
 Convert many videos to songs at once, download a selection, music artwork shaped like video covers, sorting by size, and a round of bug, security and speed fixes.

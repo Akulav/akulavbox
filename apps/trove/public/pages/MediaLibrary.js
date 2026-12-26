@@ -3,11 +3,11 @@ import Icon from '../components/Icon.js';
 import FileViewer from '../components/FileViewer.js';
 import Downloads from '../components/Downloads.js';
 import TrimPanel from '../components/Trim.js';
-import { Thumb, Stars, MetaEditor, LibraryFilters, labelsFor } from '../components/Library.js';
+import { Thumb, Stars, MetaEditor, LibraryFilters, CreatorLink, labelsFor } from '../components/Library.js';
 import { api, fileUrl, formatBytes, formatDate, downloadUrl, downloadFiles, refreshAccount, storage } from '../lib/api.js';
 import { toast, confirmDialog, chooseDialog, promptDialog, attempt } from '../lib/ui.js';
 import { uploadMany } from '../lib/upload.js';
-import { useLibraryFilter, displayTitle, formatDuration, autoCover, backfillCovers, backfillSizes, resolutionLabel, setCover, thumbUrl, preload, groupByPerson, videoFormat, TILE_SORTS, useTileSort } from '../lib/library.js';
+import { useLibraryFilter, displayTitle, formatDuration, autoCover, backfillCovers, backfillSizes, resolutionLabel, setCover, thumbUrl, preload, groupByPerson, videoFormat, creatorItems, TILE_SORTS, useTileSort } from '../lib/library.js';
 import { useRenderLimit, useSelection } from '../lib/lists.js';
 import { kindOf } from '../lib/filetypes.js';
 import { moveToTrash } from '../lib/trash.js';
@@ -41,7 +41,7 @@ const CONFIG = {
 const TILE_GRID = 'grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 stagger';
 
 export default {
-  components: { Icon, FileViewer, Thumb, Stars, MetaEditor, LibraryFilters, Downloads, TrimPanel },
+  components: { Icon, FileViewer, Thumb, Stars, MetaEditor, LibraryFilters, CreatorLink, Downloads, TrimPanel },
   // args: [] = everything, ['collections'] / ['collections', id], ['creators']
   props: { kind: { type: String, required: true }, args: { type: Array, default: () => [] } },
   template: /*html*/`
@@ -98,6 +98,8 @@ export default {
           <select v-if="view === 'creators' && creators.length > 1" v-model="tileSort" class="input w-auto ml-auto" aria-label="Sort creators by"><option v-for="s in TILE_SORTS" :key="s[0]" :value="s[0]">{{ s[1] }}</option></select>
         </div>
         <LibraryFilters v-if="view === 'all' && items.length" :f="f" :kind="kind" :sorts="C.sorts" />
+        <!-- the creator being looked at, on the sites their videos came from -->
+        <div v-if="view === 'all' && creatorPages.length" class="flex flex-wrap gap-2"><CreatorLink v-for="it in creatorPages" :key="it.id" :item="it" /></div>
       </div>
 
       <Downloads v-if="C.downloads && !openCol" :key="dlKey" :kind="C.downloads" @finished="onDownloaded" @open="openById" />
@@ -318,6 +320,7 @@ export default {
               <p class="label !mb-1.5">{{ L.people }}</p>
               <div class="flex flex-wrap gap-1.5"><button v-for="p in file.participants" :key="p" class="chip chip-accent hover:brightness-110" @click="filterBy('person', p)">{{ p }}</button></div>
             </div>
+            <CreatorLink v-if="file.source_url" :key="file.id" :item="file" />
             <div v-if="file.tags && file.tags.length" class="min-w-0">
               <p class="label !mb-1.5">Tags<span v-if="file.tags.length > TAGS_SHOWN" class="text-faint font-normal"> · {{ file.tags.length }}</span></p>
               <div class="flex flex-wrap gap-1.5 min-w-0">
@@ -390,6 +393,7 @@ export default {
     const { sort: tileSort, order: orderTiles } = useTileSort(props.kind);
     const people = computed(() => groupByPerson(items.value, it => it.thumb_file_id).map(p => ({ ...p, cover: p.newest ? p.newest.id : null })));
     const creators = computed(() => orderTiles(people.value));
+    const creatorPages = computed(() => creatorItems(items.value, f.person.value));
 
     // big libraries build a chunk of cards at a time (see lib/lists.js)
     const filterKey = () => [f.search.value, f.person.value, f.tag.value, f.series.value, f.sort.value, view.value, openColId.value];
@@ -733,7 +737,7 @@ export default {
 
     return {
       C, L, isVideo, blurred, toggleBlur, canSongs, songs, songTargets, TILE_GRID, TILE_SORTS, tileSort, bySize, selectedBytes, downloadSelected, downloadCollection, removeSelectedFromCol, canReorder, items, loaded, folderId, fileInput, f, selecting, selected, menu, editors, viewer, dragOver, totalDuration,
-      view, allHref, openCol, collections, collectionsLoaded, colItems, colLoaded, colDuration, list, creators,
+      view, allHref, openCol, collections, collectionsLoaded, colItems, colLoaded, colDuration, list, creators, creatorPages,
       shownList, moreList, listEnd, shownCreators, moreCreators, creatorsEnd, shownCollections, moreCollections, collectionsEnd,
       isSel, toggleSel, toggleSelecting, selectAll, editSelected, onCardClick, open, openById, filterBy, showCreator, openMenu, run, remove, deleteSelected, onSaved, onDownloaded,
       trim, dlKey, currentTime, videoDuration, openTrim, previewTrim, onTrimStarted, canAv1, selectedNotAv1, toAv1, videoFormat,

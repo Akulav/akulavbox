@@ -259,7 +259,7 @@ pub fn with_meta(mut row: Value) -> Value {
 }
 
 /// Columns to select (alias m) for any list joined with media_meta.
-pub const META_COLS: &str = "m.title, m.participants, m.tags, m.details, m.date, m.series, m.rating, m.duration, m.thumb_file_id, m.progress, m.updated_at AS meta_updated_at, m.width, m.height, m.video_codec";
+pub const META_COLS: &str = "m.title, m.participants, m.tags, m.details, m.date, m.series, m.rating, m.duration, m.thumb_file_id, m.progress, m.updated_at AS meta_updated_at, m.width, m.height, m.video_codec, m.source_url, m.creator_url";
 
 pub fn meta_of(c: &Connection, file_id: &str) -> rusqlite::Result<Option<Value>> {
     Ok(crate::db::one(c, "SELECT * FROM media_meta WHERE file_id = ?", [file_id])?.map(with_meta))

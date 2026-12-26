@@ -70,6 +70,33 @@ pub fn creator_of(info: &Value, audio: bool) -> String {
     if first.is_empty() { "Unknown".into() } else { first }
 }
 
+/// The creator's own page on the site a download came from. Most sites report its address; for some
+/// yt-dlp only has the creator's id, and the page follows from it.
+pub fn creator_page(info: &Value) -> Option<String> {
+    let web = |u: String| super::links::check_url(&u).is_none().then_some(u);
+    if let Some(u) = ["uploader_url", "channel_url"].iter().find_map(|k| web(s(info.get(*k)))) {
+        return Some(u);
+    }
+    let video = url::Url::parse(&s(info.get("webpage_url"))).ok()?;
+    let host = video.host_str()?;
+    let site = host.rsplit('.').nth(1)?;
+    let (id, channel, uploader) = (s(info.get("uploader_id")), s(info.get("channel")), s(info.get("uploader")));
+    let (before, name) = match site {
+        // "name" is a model; the others come with their path ("/channels/name", "/users/name")
+        "pornhub" | "pornhubpremium" => (if id.starts_with('/') { "" } else { "/model/" }, id),
+        "spankbang" => ("/profile/", id),
+        "instagram" => ("/", channel),
+        "reddit" => ("/user/", uploader),
+        _ => return None,
+    };
+    if name.trim_matches('/').is_empty() {
+        return None;
+    }
+    let page = video.join(&format!("{before}{name}")).ok()?;
+    // an id is only ever a path on the same site
+    if page.host_str() != Some(host) { None } else { web(page.into()) }
+}
+
 /// "1.2 GB", "340.0 MB", "12 KB".
 pub fn fmt_bytes(n: u64) -> String {
     let n = n as f64;
@@ -96,5 +123,19 @@ mod tests {
         assert_eq!(tags_of(&info), vec!["Music", "Rust", "Cats", "Pets"]);
         assert_eq!(creator_of(&json!({ "uploader": "A, B" }), false), "A");
         assert_eq!(fmt_bytes(2_500_000), "2.4 MB");
+    }
+
+    #[test]
+    fn creator_pages() {
+        let page = |v: Value| creator_page(&v);
+        let yt = json!({ "uploader_url": "https://www.youtube.com/@a", "channel_url": "https://www.youtube.com/channel/UC1" });
+        assert_eq!(page(yt).as_deref(), Some("https://www.youtube.com/@a"));
+        assert_eq!(page(json!({ "channel_url": "https://x.com/a" })).as_deref(), Some("https://x.com/a"));
+        let ph = |id: &str| page(json!({ "webpage_url": "https://www.pornhub.com/view_video.php?viewkey=1", "uploader_id": id }));
+        assert_eq!(ph("some-one").as_deref(), Some("https://www.pornhub.com/model/some-one"));
+        assert_eq!(ph("/channels/povd").as_deref(), Some("https://www.pornhub.com/channels/povd"));
+        assert_eq!(ph("//evil.example/x"), None);
+        assert_eq!(ph(""), None);
+        assert_eq!(page(json!({ "uploader_url": "javascript:alert(1)", "webpage_url": "https://example.com/v" })), None);
     }
 }

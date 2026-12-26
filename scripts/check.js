@@ -220,6 +220,27 @@ async function main() {
       ok(v && v.title === 'Test video clip1' && v.participants[0] === 'Test Creator' && v.duration === 42 && v.thumb_file_id && v.date === '2026-01-02', 'title, creator, date, length and cover filled in');
       ok(v && ['demo', 'test', 'Cooking', 'Education'].every(t => v.tags.includes(t)) && !v.tags.includes('2026') && !v.tags.includes('anchor'),
         'tags come from the site, the description’s #hashtags and its categories', JSON.stringify(v?.tags));
+      ok(v?.creator_url === 'https://example.com/@test-creator' && v.source_url === 'https://example.com/v/clip1', 'the creator’s page and the original link are kept', JSON.stringify([v?.creator_url, v?.source_url]));
+      // downloads from before 11.3 have only the link: the page is looked up when asked for
+      const troveSql = (sql, ...args) => {
+        const d = new (require('node:sqlite').DatabaseSync)(path.join(tmp, 'box', 'trove.db'));
+        try { return /^SELECT/.test(sql) ? d.prepare(sql).get(...args) : d.prepare(sql).run(...args); } finally { d.close(); }
+      };
+      const creatorOf = (id) => api(`/api/library/creator/${id}`, { method: 'POST' });
+      const keptCreator = () => troveSql('SELECT creator_url AS u FROM media_meta WHERE file_id = ?', v.id).u;
+      const pretend = (url) => troveSql('UPDATE media_meta SET creator_url = NULL, source_url = ? WHERE file_id = ?', url, v.id);
+      pretend('https://example.com/v/clip1');
+      ok((await creatorOf(v.id)).data.creator_url === 'https://example.com/@test-creator' && keptCreator() === 'https://example.com/@test-creator', 'an older download’s creator is looked up and kept');
+      pretend('https://example.com/v/fail');
+      const goneNow = await creatorOf(v.id);
+      ok(goneNow.status === 200 && goneNow.data.creator_url === null && keptCreator() === null, 'a video that is gone can be tried again later', JSON.stringify(goneNow.data));
+      pretend('https://example.com/v/nopage');
+      ok((await creatorOf(v.id)).data.creator_url === '' && keptCreator() === '', 'a site that names no page isn’t asked twice');
+      pretend('http://127.0.0.1/v/clip1');
+      ok((await creatorOf(v.id)).data.creator_url === null, 'a link into the server’s own network isn’t followed');
+      troveSql('UPDATE media_meta SET creator_url = ?, source_url = ? WHERE file_id = ?', v.creator_url, v.source_url, v.id);
+      ok((await creatorOf('not-mine')).status === 404 && (await creatorOf(v.thumb_file_id)).status === 400, 'only for your own downloads');
+      ok(!fs.readdirSync(path.join(tmp, 'temp')).some(n => n.startsWith('creator-')), 'and nothing is left behind');
       ok(!(await api('/api/media-collections?kind=videos')).data.length, 'downloads don’t create collections (Creators groups them)');
       await api('/api/downloads', { method: 'POST', body: { url: 'https://example.com/v/clip1', kind: 'video' } });
       jobs = await waitJobs('video');
@@ -259,7 +280,7 @@ async function main() {
       const convJob = jobs.find(j => j.id === conv.data.ids[0]);
       ok(convJob && convJob.status === 'done', 'conversion finished', JSON.stringify(convJob));
       const converted = (await api('/api/music/songs')).data.songs.find(s => s.id === convJob?.file_id);
-      ok(converted && converted.title === 'Test video second' && converted.participants[0] === 'Test Creator' && converted.tags.includes('demo') && converted.cover_file_id && /\.m4a$/.test(converted.filename),
+      ok(converted && converted.title === 'Test video second' && converted.participants[0] === 'Test Creator' && converted.tags.includes('demo') && converted.creator_url === second.creator_url && second.creator_url && converted.cover_file_id && /\.m4a$/.test(converted.filename),
         'the song keeps the title, creator, tags and artwork', JSON.stringify(converted));
       ok(!(await api('/api/music/playlists')).data.some(p => p.title === 'Test Creator'), 'and no playlist is made for the creator');
       const myList = (await api('/api/music/playlists', { method: 'POST', body: { title: 'Road trip' } })).data;

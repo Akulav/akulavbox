@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::sync::Notify;
 
-use super::meta::{clean_title, creator_of, fmt_bytes, iso_date, tags_of};
+use super::meta::{clean_title, creator_of, creator_page, fmt_bytes, iso_date, tags_of};
 use super::{ACTIVE_SQL, AV1_RE, CONVERT_RE, Detected, Live, Running, TRIM_RE, add_job, job_status, kind_of, links, update};
 use crate::state::AppState;
 use crate::trove::library::{ensure_system_folder, insert_meta, meta_of};
@@ -342,6 +342,24 @@ fn progress_writer(state: &AppState, id: &str, parse: impl Fn(&str) -> Option<Li
     }
 }
 
+/// What yt-dlp needs to reach a site, whatever it is asked for.
+pub(super) fn site_args(settings: &super::Settings, t: &Detected, cookies: Option<&Path>) -> Vec<String> {
+    let mut args: Vec<String> = vec!["--no-warnings".into()];
+    if let Some(c) = cookies {
+        args.extend(["--cookies".into(), c.to_string_lossy().into_owned()]);
+    }
+    if !settings.proxy.is_empty() {
+        args.extend(["--proxy".into(), settings.proxy.clone()]);
+    }
+    // YouTube needs a JavaScript runtime to unlock every format
+    if let Some(js) = &t.js_runtime {
+        args.extend(["--js-runtimes".into(), js.clone()]);
+    }
+    // --socket-timeout: a dead connection fails in 30 s instead of yt-dlp's long retries
+    args.extend(["--socket-timeout".into(), "30".into()]);
+    args
+}
+
 async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &str, work: &Path) -> JobResult<()> {
     let d = &state.jobs.downloader;
     let target = kind_of(kind_id);
@@ -351,19 +369,7 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
         return Err(JobError::new("The downloader isn’t ready yet."));
     }
     let cookie_file = crate::trove::cookies::write_for(&state.cfg, owner, work);
-    let mut common: Vec<String> = vec!["--no-warnings".into()];
-    if let Some(c) = &cookie_file {
-        common.extend(["--cookies".into(), c.to_string_lossy().into_owned()]);
-    }
-    if !d.settings.proxy.is_empty() {
-        common.extend(["--proxy".into(), d.settings.proxy.clone()]);
-    }
-    // YouTube needs a JavaScript runtime to unlock every format
-    if let Some(js) = &t.js_runtime {
-        common.extend(["--js-runtimes".into(), js.clone()]);
-    }
-    // --socket-timeout: a dead connection fails in 30 s instead of yt-dlp's long retries
-    common.extend(["--socket-timeout".into(), "30".into()]);
+    let common = site_args(&d.settings, &t, cookie_file.as_deref());
     let o = owner.to_owned();
     let folder = db(state, move |c| ensure_system_folder(c, &o, target.folder)).await?;
 
@@ -604,6 +610,7 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
             json!(if crate::js::truthy(info.get("webpage_url")) { crate::js::string(info.get("webpage_url")) } else { url.to_owned() }),
         ),
         ("source_id", json!(source_id)),
+        ("creator_url", json!(creator_page(&info).unwrap_or_default())),
     ];
     if !audio {
         fields.extend(size_fields(video_size(&t, &media_path).await));
@@ -884,7 +891,7 @@ async fn convert_video(state: &AppState, id: &str, owner: &str, url: &str, work:
         ("participants".into(), json!(meta["participants"].to_string())),
         ("tags".into(), json!(meta["tags"].to_string())),
     ];
-    for k in ["details", "date", "series", "rating", "source_url"] {
+    for k in ["details", "date", "series", "rating", "source_url", "creator_url"] {
         fields.push((k.into(), meta.get(k).filter(|v| crate::js::truthy(Some(v))).cloned().unwrap_or(Value::Null)));
     }
     fields.push(("duration".into(), json!(length.or((duration > 0.0).then_some(duration)))));
@@ -1026,6 +1033,7 @@ async fn trim_media(state: &AppState, id: &str, owner: &str, url: &str, kind: &s
             fields.push(("duration".into(), json!(real)));
             fields.push(("thumb_file_id".into(), mv("thumb_file_id")));
             fields.push(("source_url".into(), mv("source_url")));
+            fields.push(("creator_url".into(), mv("creator_url")));
             if !audio {
                 fields.extend(size_fields(video_size(&t, &out).await).into_iter().map(|(k, v)| (k.to_owned(), v)));
                 fields.push(("video_codec".into(), json!(codec_of(&t, &out).await)));
