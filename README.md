@@ -120,6 +120,7 @@ All settings live in `.env` (see [.env.example](.env.example)).
 | `ENCODE_BACKLOG` | `4` | Downloaded videos that may wait for the AV1 encoder without holding a download slot |
 | `DOWNLOAD_STALL_SECONDS` | `180` | A download that receives nothing for this long is stopped and retried |
 | `DOWNLOAD_PLAYLIST_MAX` | `200` | Most entries taken from one playlist or channel link |
+| `CREATOR_LOOKUP_SECONDS` | `60` | Pause between background lookups of the creators of downloads from before 11.3, so their button opens at once; `0` looks them up only when clicked |
 | `DOWNLOAD_PROXY` | | Send link downloads through a proxy (`http://…` or `socks5://…`) |
 | `BACKUP_PASSPHRASE` | | Passphrase for scheduled backups. When set, the one in Server settings is ignored and none is stored |
 | `ACTIVITY_DAYS` | `180` | How long the activity log keeps entries |

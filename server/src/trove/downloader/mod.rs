@@ -359,6 +359,7 @@ pub fn start(state: &AppState) {
         pump_loop(st.clone());
         d.kick();
         probe_soon(&st);
+        creator::fill_in(&st);
         if d.tools.auto {
             d.tools.ensure(false).await;
             d.detect(false).await;

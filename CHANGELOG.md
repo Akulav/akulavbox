@@ -2,6 +2,17 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.4.1] - 2026-12-26
+
+The creator button opens at once for older downloads too.
+
+### Changed
+- **Creators of downloads from before 11.3 are looked up in the background**, one a minute while nothing downloads, so the button no longer makes you wait. It slows down when a site stops answering, and doesn't use your saved sign-in cookies. Until a download's turn comes, a click still looks it up right away. `CREATOR_LOOKUP_SECONDS` sets the pause (`0` turns it off).
+- One lookup now answers for a video and the song made from it.
+
+### Fixed
+- Looking up a creator no longer moves a half-played item to the front of "recently played".
+
 ## [11.4.0] - 2026-12-26
 
 The creator button comes to Music.

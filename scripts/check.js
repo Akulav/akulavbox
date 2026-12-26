@@ -28,6 +28,7 @@ const env = {
   FFMPEG_PATH: path.join(__dirname, 'test', 'fake-ffmpeg.js'),  // and ffprobe
   AUTO_INSTALL_TOOLS: '0',
   DOWNLOAD_STALL_SECONDS: '5',
+  CREATOR_LOOKUP_SECONDS: '0',   // the checks that need it turn it on
 };
 const dbArg = process.argv.indexOf('--db');
 if (dbArg !== -1) fs.copyFileSync(process.argv[dbArg + 1], path.join(tmp, 'akulavbox.db'));
@@ -793,6 +794,25 @@ async function main() {
         ok((await text(b4, '/api/files/9d2a00e2-dd16-4b5c-b11f-33b4e1bacc9e/view', bob.token)) === 'bob was here' && (await text(b4, '/api/files/9d2a00e2-dd16-4b5c-b11f-33b4e1bacc9e/view', a4.token)) === '404', 'every account keeps its own files');
         ok(!fs.existsSync(path.join(tmp4, 'documents')) && !fs.existsSync(path.join(tmp4, 'budget')), 'e-Management’s and Purse’s data are deleted');
         ok(fs.readdirSync(path.join(tmp4, 'backups')).some(n => /schema16/.test(n)), 'the old database is kept in backups/ before it is migrated');
+
+        // creators of older downloads are filled in without a click, and without the account's cookies
+        s4.kill();
+        await new Promise(r => setTimeout(r, 300));
+        const creators = (fn) => { const d = new (require('node:sqlite').DatabaseSync)(path.join(tmp4, 'box', 'trove.db')); try { return fn(d); } finally { d.close(); } };
+        const older = [['50f00691-b70a-4b93-a454-cad59738e247', 'agegate'], ['9d2a00e2-dd16-4b5c-b11f-33b4e1bacc9e', 'clip1'], [songs[0].id, 'nopage']];
+        creators(d => {
+          for (const [id, video] of older) {
+            d.prepare('INSERT OR IGNORE INTO media_meta (file_id, owner_id) SELECT id, owner_id FROM files WHERE id = ?').run(id);
+            d.prepare("UPDATE media_meta SET creator_url = NULL, updated_at = 'before', source_url = ? WHERE file_id = ?").run(`https://example.com/v/${video}`, id);
+          }
+        });
+        ({ s: s4 } = await boot({ STORAGE_DIR: tmp4, PORT: String(port + 4), MASTER_KEY: nodeKey, CREATOR_LOOKUP_SECONDS: '1' }));
+        const read = () => creators(d => older.map(([id]) => d.prepare('SELECT creator_url AS u, updated_at AS at FROM media_meta WHERE file_id = ?').get(id)));
+        let filled = read();
+        for (let i = 0; i < 60 && (filled[1].u === null || filled[2].u === null); i++) { await new Promise(r => setTimeout(r, 500)); filled = read(); }
+        ok(filled[1].u === 'https://example.com/@test-creator' && filled[2].u === '' && filled.every(f => f.at === 'before'), 'creators of older downloads are looked up in the background', JSON.stringify(filled));
+        await new Promise(r => setTimeout(r, 5000)); // time for the third, whatever the order
+        ok(read()[0].u === null, 'without the account’s sign-in cookies');
 
         // a 10.x backup restores into a new server with another key, staged by the command-line tool
         const cli = require('child_process').spawnSync(require('./test/server').serverBinary(), ['backup', 'import', path.join(fixtures, 'node-10.akbx')], { env: { ...env, STORAGE_DIR: tmp5, AKB_PASSPHRASE: 'correct horse battery' }, encoding: 'utf-8' });
