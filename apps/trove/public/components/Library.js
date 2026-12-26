@@ -57,16 +57,19 @@ export const Art = {
 /**
  * Opens the page of a download's creator on the site it came from, in a new tab. Downloads made before
  * these addresses were kept are looked up on the first click; when the site names no page for its
- * creator (or can't be asked), the video's own page is the closest there is.
+ * creator (or can't be asked), the page it was downloaded from is the closest there is.
+ * `inMenu`: an entry of a ⋯ menu instead of a button.
  */
 export const CreatorLink = {
   components: { Icon },
-  props: { item: { type: Object, required: true } },
+  props: { item: { type: Object, required: true }, inMenu: Boolean },
   template: /*html*/`
-    <a v-if="href" class="btn btn-sm" :href="href" target="_blank" rel="noopener noreferrer" :title="href"><Icon name="external" :size="14" />{{ item.creator_url ? 'Creator' : 'Video' }} on {{ site }}</a>
-    <button v-else-if="site" class="btn btn-sm" :disabled="busy" @click="find" title="Open the creator’s own page"><Icon :name="busy ? 'loader' : 'external'" :size="14" />Creator on {{ site }}</button>`,
+    <a v-if="href" :class="inMenu ? 'menu-item' : 'btn btn-sm'" :href="href" target="_blank" rel="noopener noreferrer" :title="href"><Icon name="external" :size="inMenu ? 16 : 14" />{{ item.creator_url ? 'Creator' : fallback }} on {{ site }}</a>
+    <button v-else-if="site" :class="inMenu ? 'menu-item' : 'btn btn-sm'" :disabled="busy" @click="find" title="Open the creator’s own page"><Icon :name="busy ? 'loader' : 'external'" :size="inMenu ? 16 : 14" />Creator on {{ site }}</button>`,
   setup(props) {
     const busy = ref(false);
+    // a song may come from a video, so it isn't called a song on the site
+    const fallback = computed(() => (/^audio\//.test(props.item.mime_type || '') ? 'Original' : 'Video'));
     const site = computed(() => siteOf(props.item.creator_url) || siteOf(props.item.source_url));
     const href = computed(() => {
       if (siteOf(props.item.creator_url)) return props.item.creator_url;
@@ -87,8 +90,8 @@ export const CreatorLink = {
         toast.error(e.message);
         return;
       } finally { busy.value = false; }
-      if (url === null) toast('The creator’s page couldn’t be found right now. This is the video’s page.');
-      else if (!url) toast(`${site.value} doesn’t say who the creator is. This is the video’s page.`);
+      if (url === null) toast('The creator’s page couldn’t be found right now. This is the page it was downloaded from.');
+      else if (!url) toast(`${site.value} doesn’t say who the creator is. This is the page it was downloaded from.`);
       if (!tab) { toast('Your browser blocked the new tab. Click the button again.'); return; }
       if (tab.closed) return;
       // through a link, so the site isn't told this server's address
@@ -98,7 +101,7 @@ export const CreatorLink = {
       tab.document.body.append(a);
       a.click();
     }
-    return { busy, site, href, find };
+    return { busy, fallback, site, href, find };
   },
 };
 

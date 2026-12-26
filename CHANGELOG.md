@@ -2,6 +2,13 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.4.0] - 2026-12-26
+
+The creator button comes to Music.
+
+### Added
+- **Creator on YouTube / Pornhub / … in Music**: in a song's ⋯ menu, and above the songs of an artist (one for each site they came from). It works for songs converted from downloaded videos, even when the video is gone from Trove, and for songs downloaded from a link. Older songs are looked up on the first click.
+
 ## [11.3.0] - 2026-12-26
 
 A button to a creator's own page on YouTube, Pornhub or wherever the video came from.

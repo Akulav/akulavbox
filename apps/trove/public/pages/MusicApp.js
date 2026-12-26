@@ -5,9 +5,9 @@ import { toast, confirmDialog, promptDialog, attempt } from '../lib/ui.js';
 import { uploadMany, uploadFile } from '../lib/upload.js';
 import { player, playQueue, playList, toggle, songTitle, forget, positionOf, previewRange } from '../lib/player.js';
 import TrimPanel from '../components/Trim.js';
-import { Art, MetaEditor, LibraryFilters, Stars } from '../components/Library.js';
+import { Art, MetaEditor, LibraryFilters, CreatorLink, Stars } from '../components/Library.js';
 import Downloads from '../components/Downloads.js';
-import { useLibraryFilter, systemFolder, formatDuration, groupByPerson, TILE_SORTS, useTileSort } from '../lib/library.js';
+import { useLibraryFilter, systemFolder, formatDuration, groupByPerson, creatorItems, TILE_SORTS, useTileSort } from '../lib/library.js';
 import { useRenderLimit, useSelection } from '../lib/lists.js';
 import { moveToTrash } from '../lib/trash.js';
 
@@ -15,7 +15,7 @@ import { moveToTrash } from '../lib/trash.js';
 const TILE_GRID = 'grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 stagger';
 
 export default {
-  components: { Icon, Art, MetaEditor, LibraryFilters, Stars, Downloads, TrimPanel },
+  components: { Icon, Art, MetaEditor, LibraryFilters, CreatorLink, Stars, Downloads, TrimPanel },
   template: /*html*/`
     <div>
       <!-- Header -->
@@ -56,6 +56,8 @@ export default {
       </div>
       <Downloads v-if="view !== 'playlist' || dlKey > 0" :key="dlKey" kind="audio" @finished="onDownloaded" @open="playById" />
       <LibraryFilters v-if="view !== 'home' && songs.length" :f="f" kind="music" :sorts="view === 'playlist' ? [['order', 'Playlist order'], ...SORTS] : SORTS" placeholder="Search titles, artists, tags" class="-mt-2 mb-5" />
+      <!-- the artist being looked at, on the sites their songs came from -->
+      <div v-if="view !== 'home' && creatorPages.length" class="flex flex-wrap gap-2 -mt-2 mb-5"><CreatorLink v-for="s in creatorPages" :key="s.id" :item="s" /></div>
 
       <!-- HOME: artists -->
       <template v-if="view === 'home' && homeTab === 'artists'">
@@ -171,6 +173,7 @@ export default {
             <button v-if="canTrim" class="menu-item" @click="run(s => trimSong = s)"><Icon name="zoom-out" :size="16" />Trim</button>
             <button class="menu-item" @click="menu = { ...menu, type: 'add' }"><Icon name="list-music" :size="16" />Add to playlist<Icon name="chevron-right" :size="15" class="ml-auto text-faint" /></button>
             <button class="menu-item" @click="run(s => downloadFiles([s.id]))"><Icon name="download" :size="16" />Download</button>
+            <CreatorLink v-if="menu.item.source_url" :item="menu.item" in-menu @click="menu = null" />
             <div class="menu-sep"></div>
             <button v-if="view === 'playlist'" class="menu-item" @click="run(removeFromPlaylist)"><Icon name="x" :size="16" />Remove from playlist</button>
             <button v-else class="menu-item danger" @click="run(deleteSong)"><Icon name="trash" :size="16" />Move to trash</button>
@@ -283,6 +286,7 @@ export default {
     const SORTS = [['title', 'Title'], ['people', 'Artist'], ['series', 'Album'], ['added', 'Recently added'], ['date', 'Year'], ['rating', 'Rating'], ['longest', 'Longest'], ['size', 'Largest size'], ['smallest', 'Smallest size']];
     const f = useLibraryFilter(songs, 'music', 'title');
     const filteredSongs = f.filtered;
+    const creatorPages = computed(() => creatorItems(songs.value, f.person.value));
     const editors = ref(null);
     const selecting = ref(false);
     const sel = useSelection();
@@ -520,7 +524,7 @@ export default {
 
     function openMenu(e, { type, item }) {
       const r = e.currentTarget.getBoundingClientRect();
-      menu.value = { type, item, x: Math.max(8, Math.min(r.right - 210, window.innerWidth - 218)), y: Math.min(r.bottom + 4, window.innerHeight - 260) };
+      menu.value = { type, item, x: Math.max(8, Math.min(r.right - 210, window.innerWidth - 218)), y: Math.min(r.bottom + 4, window.innerHeight - 295) };
     }
     const run = (fn) => { const it = menu.value.item; menu.value = null; fn(it); };
 
@@ -533,7 +537,7 @@ export default {
       f, SORTS, editors, selecting, selected, isSel, toggleSel, toggleSelecting, onMetaSaved, addManyTo, addManyToNew, openAddMany, formatDuration,
       playSelected, deleteSelected, removeSelectedFromPlaylist, shuffleEverything,
       homeTab, showTab, artists, filteredArtists, openArtist, shownArtists, moreArtists, artistsEnd, shownSongs, moreSongs, songsEnd, shownAddable, moreAddable, addableEnd, playArtist, canTrim, trimSong, dlKey, onTrimStarted, positionOf, previewRange,
-      filteredPlaylists, filteredSongs, addable, goHome, openAll, openPlaylist, play, playAll, playPlaylist, isCurrent, onRowClick,
+      filteredPlaylists, filteredSongs, creatorPages, addable, goHome, openAll, openPlaylist, play, playAll, playPlaylist, isCurrent, onRowClick,
       createPlaylist, renamePlaylist, deletePlaylist, toggleFavorite, addToPlaylist, addToNewPlaylist, removeFromPlaylist, deleteSong,
       openAddSongs, confirmAdd, onPickMusic, pickCover, onPickCover, openMenu, run, onDownloaded, playById,
       TILE_GRID, TILE_SORTS, tileSort, bySize, selectedBytes, downloadFiles, downloadSelected, downloadPlaylist,

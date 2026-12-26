@@ -268,6 +268,7 @@ async function main() {
       ok(jobs[0].status === 'done', 'audio downloaded');
       const song = (await api('/api/music/songs')).data.songs.find(s => s.id === jobs[0].file_id);
       ok(song && song.cover_file_id && song.series === 'Test Album' && song.participants[0] === 'Test Artist', 'song gets artist, album and artwork');
+      ok(song?.creator_url === 'https://example.com/@test-creator' && song.source_url === 'https://example.com/v/song1', 'and its creator’s page and link', JSON.stringify([song?.creator_url, song?.source_url]));
       ok(!(await api('/api/music/playlists')).data.some(p => p.title === 'Test Artist'), 'downloads don’t create playlists (Artists groups them)');
       await api('/api/downloads', { method: 'POST', body: { url: 'https://example.com/v/clip1', kind: 'audio' } });
       jobs = await waitJobs('audio');
@@ -282,6 +283,8 @@ async function main() {
       const converted = (await api('/api/music/songs')).data.songs.find(s => s.id === convJob?.file_id);
       ok(converted && converted.title === 'Test video second' && converted.participants[0] === 'Test Creator' && converted.tags.includes('demo') && converted.creator_url === second.creator_url && second.creator_url && converted.cover_file_id && /\.m4a$/.test(converted.filename),
         'the song keeps the title, creator, tags and artwork', JSON.stringify(converted));
+      troveSql('UPDATE media_meta SET creator_url = NULL WHERE file_id = ?', converted.id);
+      ok(converted.source_url === second.source_url && (await creatorOf(converted.id)).data.creator_url === second.creator_url, 'and the video’s link, so an older song’s creator can be looked up too');
       ok(!(await api('/api/music/playlists')).data.some(p => p.title === 'Test Creator'), 'and no playlist is made for the creator');
       const myList = (await api('/api/music/playlists', { method: 'POST', body: { title: 'Road trip' } })).data;
       await api(`/api/music/playlists/${myList.id}/songs/bulk`, { method: 'POST', body: { file_ids: [converted.id, song.id] } });
