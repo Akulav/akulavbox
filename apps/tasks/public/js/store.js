@@ -1,9 +1,18 @@
-// The page's state: the account, its lists, every open task (the page sorts, groups and counts
+// The page's state: the account, its lists and their groups, every open task (the page sorts, groups and counts
 // them itself, so switching views is instant), the done ones on demand, toasts and the open task.
 // Changes show at once and are sent to the server; a failure puts things back and says why.
 import { reactive } from 'vue';
 import { api, qs } from './api.js';
 import { todayISO, dayLabel } from './dates.js';
+
+const FOLDED = 'tick-folded-groups';
+function readFolded() {
+  try {
+    return JSON.parse(localStorage.getItem(FOLDED)) || {};
+  } catch {
+    return {};
+  }
+}
 
 export const store = reactive({
   ready: false,
@@ -11,6 +20,8 @@ export const store = reactive({
   error: null, // e.g. Tasks is turned off for this account
   prefs: { weekStart: 1, startView: 'today', sort: 'manual' },
   lists: [],
+  groups: [], // of lists; a list's groupId says which one it is in
+  folded: readFolded(), // group id → true while its lists are hidden in the sidebar (this browser only)
   tasks: [], // open tasks
   done: { items: [], total: 0, loaded: false }, // the newest done tasks
   leaving: {}, // id → true while a ticked task plays its way out
@@ -47,7 +58,7 @@ const fail = (e) => toast(e.message, { error: true });
 export async function load() {
   try {
     const d = await api.get('/bootstrap');
-    Object.assign(store, { user: d.user, prefs: d.prefs, lists: d.lists, tasks: d.tasks });
+    Object.assign(store, { user: d.user, prefs: d.prefs, lists: d.lists, groups: d.groups, tasks: d.tasks });
     loadDone().catch(() => {});
   } catch (e) {
     if (e.status !== 401) store.error = e.message; // 401 already went to the sign-in page
@@ -84,7 +95,7 @@ const replaceTask = (t) => {
     else store.tasks.unshift(t);
   }
 };
-const refreshCounts = () => api.get('/lists').then((d) => (store.lists = d.lists)).catch(() => {});
+const refreshCounts = () => api.get('/lists').then((d) => Object.assign(store, { lists: d.lists, groups: d.groups })).catch(() => {});
 
 export async function addTask(fields) {
   try {
@@ -214,12 +225,69 @@ export async function deleteList(list, { keepTasks = true } = {}) {
   }
 }
 
-export async function reorderLists(ids) {
-  store.lists.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+/** Puts a list in a group (null: in none), with every list in the order of `ids` */
+export async function placeList(list, groupId, ids) {
+  const before = { groupId: list.groupId, order: store.lists.map((l) => l.id) };
+  const sort = (order) => store.lists.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  list.groupId = groupId;
+  sort(ids);
   try {
+    if (groupId !== before.groupId) await api.patch(`/lists/${list.id}`, { groupId });
     await api.post('/lists/reorder', { ids });
   } catch (e) {
+    list.groupId = before.groupId;
+    sort(before.order);
     fail(e);
+  }
+}
+
+/* ───────────── groups of lists ───────────── */
+/** Makes or changes a group; `listIds` are the lists in it */
+export async function saveGroup(group, fields) {
+  try {
+    const { group: g, lists } = group ? await api.patch(`/groups/${group.id}`, fields) : await api.post('/groups', fields);
+    store.lists = lists;
+    if (group) store.groups.splice(store.groups.findIndex((x) => x.id === g.id), 1, g);
+    else store.groups.push(g);
+    return g;
+  } catch (e) {
+    fail(e);
+    return null;
+  }
+}
+
+/** Deletes a group, with Undo; its lists stay, in no group */
+export async function deleteGroup(group) {
+  const inside = store.lists.filter((l) => l.groupId === group.id);
+  const listIds = inside.map((l) => l.id);
+  try {
+    await api.del(`/groups/${group.id}`);
+    store.groups = store.groups.filter((g) => g.id !== group.id);
+    inside.forEach((l) => (l.groupId = null));
+    toast(`Group “${group.name}” deleted; its lists stay`, { action: { label: 'Undo', run: () => saveGroup(null, { name: group.name, listIds }) } });
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+}
+
+export async function reorderGroups(ids) {
+  store.groups.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  try {
+    await api.post('/groups/reorder', { ids });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export function toggleFold(id) {
+  if (store.folded[id]) delete store.folded[id];
+  else store.folded[id] = true;
+  try {
+    localStorage.setItem(FOLDED, JSON.stringify(store.folded));
+  } catch {
+    /* storage is blocked: the fold lasts until the page closes */
   }
 }
 

@@ -134,6 +134,21 @@ module.exports = async function appsCheck({ api, ok, base, tmp, login, adminToke
   ok(order.join() === `${ttask.id},${second.id}`, 'tasks keep the order they were dragged into');
   ok((await json(await T(`/tags/${encodeURIComponent('home')}`, { method: 'PATCH', body: { name: 'house' } })))?.changed === 1 && (await json(await T(`/tasks/${ttask.id}`))).task.tags.includes('house'), 'rename a tag on every task');
   ok((await json(await T('/prefs', { method: 'PATCH', body: { weekStart: 0, sort: 'due' } }))).prefs.sort === 'due' && (await T('/prefs', { method: 'PATCH', body: { sort: 'nope' } })).status === 400, 'save preferences (and refuse unknown ones)');
+  // groups of lists
+  const list2 = (await json(await T('/lists', { method: 'POST', body: { name: 'Second list' } }))).list;
+  const madeGroup = await T('/groups', { method: 'POST', body: { name: 'Home', listIds: [tlist.id, list2.id] } });
+  const tgroup = (await json(madeGroup))?.group;
+  const groupsNow = async () => { const d = await json(await T('/lists')); return `${d.groups.map((g) => g.name).join()}|${d.lists.map((l) => l.groupId === tgroup.id).join()}`; };
+  ok(madeGroup.status === 201 && tgroup?.name === 'Home' && (await groupsNow()) === 'Home|true,true' && (await json(await T('/bootstrap'))).groups?.length === 1, 'put two lists in a group');
+  ok((await T('/groups', { method: 'POST', body: { name: ' ' } })).status === 400 && (await T(`/groups/${tgroup.id}`, { method: 'PATCH', body: { name: 'Lost', listIds: [999999] } })).status === 400 && (await groupsNow()) === 'Home|true,true', 'a group needs a name and lists that exist; a refused change changes nothing');
+  await T(`/lists/${list2.id}`, { method: 'PATCH', body: { groupId: null } });
+  ok((await groupsNow()) === 'Home|true,false' && (await T(`/lists/${list2.id}`, { method: 'PATCH', body: { groupId: 999999 } })).status === 400, 'move a list out of its group');
+  const group2 = (await json(await T('/groups', { method: 'POST', body: { name: 'Work' } }))).group;
+  await T('/groups/reorder', { method: 'POST', body: { ids: [group2.id, tgroup.id] } });
+  ok((await groupsNow()) === 'Work,Home|true,false', 'groups keep the order they were dragged into');
+  await T(`/groups/${group2.id}`, { method: 'DELETE' });
+  ok((await T(`/groups/${tgroup.id}`, { method: 'DELETE' })).status === 200 && (await groupsNow()) === '|false,false' && (await json(await T(`/tasks/${ttask.id}`))).task.listId === tlist.id, 'deleting a group keeps its lists and their tasks');
+  await T(`/lists/${list2.id}`, { method: 'DELETE' });
   await T(`/lists/${tlist.id}`, { method: 'DELETE' });
   const afterDel = (await json(await T('/tasks'))).tasks;
   ok(afterDel.filter((t) => [ttask.id, second.id].includes(t.id)).every((t) => t.listId === null), 'deleting a list keeps its tasks, in the Inbox');

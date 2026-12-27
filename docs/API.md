@@ -486,20 +486,24 @@ Zips are streamed as they are made (media and archives stored as they are, since
 | Method | Path | Input | Answer | Errors |
 | --- | --- | --- | --- | --- |
 | GET | `/health` | — (no sign-in) | `{ ok: true, version }` | — |
-| GET | `/bootstrap` | — | `{ user, prefs, lists, tasks }`: everything the page needs at once | 401 |
+| GET | `/bootstrap` | — | `{ user, prefs, lists, groups, tasks }`: everything the page needs at once | 401 |
 | GET | `/tasks` | — | `{ tasks }`: every open task | 401 |
 | POST | `/tasks` | Task fields (`title` required) | 201 `{ task }` | 400 (no title, `That list doesn’t exist any more.`, bad date or repeat) |
-| GET | `/tasks/done` | `?offset=&limit=&listId=&from=&to=` | `{ total, items }`, newest first | 400 |
+| GET | `/tasks/done` | `?offset=&limit=&listId=&groupId=&from=&to=` | `{ total, items }`, newest first | 400 |
 | GET | `/tasks/{id}` | — | `{ task }` | 404 `That task doesn’t exist any more.` |
 | PATCH | `/tasks/{id}` | Any task fields, `today?`, `undoNext?` | `{ task, next }`: `next` is a repeating task's new copy when it is ticked off; `undoNext` takes it back. `today` (`YYYY-MM-DD`, in the body or query) is the person's own date, from which the next repeat is counted | 400, 404 |
 | DELETE | `/tasks/{id}` | — | `{ success: true }` | 404 |
 | POST | `/tasks/reorder` | `{ ids }` in the new order | `{ success: true }` | 400 `Send the ids in their new order.` |
 | POST | `/tasks/clear-done` | `{ listId? }` | `{ removed }`: deletes done tasks | — |
-| GET | `/lists` | — | `{ lists: [{ id, name, color, icon, position, open, done }] }` | — |
-| POST | `/lists` | `{ name, color, icon }` | 201 `{ list }` | 400 (no name, `You can have at most 200 lists.`) |
-| PATCH | `/lists/{id}` | `{ name?, color?, icon? }` | `{ list }` | 404 `That list doesn’t exist any more.` |
+| GET | `/lists` | — | `{ lists: [{ id, name, color, icon, position, groupId, open, done }], groups: [{ id, name, position }] }` | — |
+| POST | `/lists` | `{ name, color, icon, groupId? }` | 201 `{ list }` | 400 (no name, `You can have at most 200 lists.`, `That group doesn’t exist any more.`) |
+| PATCH | `/lists/{id}` | `{ name?, color?, icon?, groupId? }` (`groupId: null` takes it out of its group) | `{ list }` | 400 `That group doesn’t exist any more.`; 404 `That list doesn’t exist any more.` |
 | DELETE | `/lists/{id}` | `?tasks=delete` deletes its tasks too (else they go to the Inbox) | `{ success: true }` | 404 |
 | POST | `/lists/reorder` | `{ ids }` | `{ success: true }` | 400 |
+| POST | `/groups` | `{ name, listIds? }`: a group of lists, and the lists that move into it | 201 `{ group, lists }` (every list) | 400 (no name, a list that isn't there, `You can have at most 100 groups.`) |
+| PATCH | `/groups/{id}` | `{ name?, listIds? }` (`listIds` replaces the lists it has) | `{ group, lists }` | 400; 404 `That group doesn’t exist any more.` |
+| DELETE | `/groups/{id}` | — (its lists stay, in no group) | `{ success: true }` | 404 |
+| POST | `/groups/reorder` | `{ ids }` | `{ success: true }` | 400 |
 | GET | `/tags` | — | `{ tags: [{ name, count, open }] }`: tags in use | — |
 | PATCH | `/tags/{tag}` | `{ name }` | `{ changed }`: renamed on every task | 400 `The new name can’t be empty.` |
 | DELETE | `/tags/{tag}` | — | `{ changed }`: removed from every task | — |
@@ -526,7 +530,7 @@ Lets an AI app read, and when allowed change, every app of an account. **Auth: C
 ### POST `/api/connector/tools/{name}`
 - **Body:** the tool's arguments. **Answer:** `{ result }`. **Errors:** 400/403/404 `{ error }` as the tool's route answered; 429.
 
-**The tools.** Always: `akulavbox_account` (the account and its storage), `akulavbox_changes` (the account's change log for the apps the token may read), `akulavbox_devices` (signed-in devices). Trove (`box`): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), and with write `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash` (destructive), `trove_videos_to_songs` (destructive: it can move the videos to the trash, when asked). Tick (`tasks`): `tick_lists`, `tick_list_tasks`, and with write `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task` (destructive), `tick_create_list`. **How:** each tool calls the app's own route in the process (`ctx.call`), as the account, so it gets exactly the same checks as the page.
+**The tools.** Always: `akulavbox_account` (the account and its storage), `akulavbox_changes` (the account's change log for the apps the token may read), `akulavbox_devices` (signed-in devices). Trove (`box`): `trove_list_folder`, `trove_search`, `trove_library`, `trove_read_file` (text and images), and with write `trove_create_folder`, `trove_write_text_file`, `trove_update_text_file`, `trove_rename`, `trove_move`, `trove_trash` (destructive), `trove_videos_to_songs` (destructive: it can move the videos to the trash, when asked). Tick (`tasks`): `tick_lists`, `tick_list_tasks`, and with write `tick_add_task`, `tick_update_task`, `tick_complete_task`, `tick_delete_task` (destructive), `tick_create_list`, `tick_create_group`, `tick_move_list`. **How:** each tool calls the app's own route in the process (`ctx.call`), as the account, so it gets exactly the same checks as the page.
 
 ### The account's connector tokens
 

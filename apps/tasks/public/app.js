@@ -9,14 +9,15 @@ import { Logo } from './js/icons.js'; // also registers Tasks' icons
 import { Sidebar } from './js/components/sidebar.js';
 import { TaskDetail } from './js/components/task-detail.js';
 import { ListEditor } from './js/components/list-editor.js';
+import { GroupEditor } from './js/components/group-editor.js';
 import { Settings } from './js/components/settings.js';
 import { PageView } from './js/views/page.js';
 
 const TABS = SMART.filter((v) => ['inbox', 'today', 'upcoming', 'flagged'].includes(v.id));
 
 const Root = {
-  components: { Sidebar, TaskDetail, ListEditor, Settings, PageView, Logo, RouterLink },
-  data: () => ({ store, drawer: false, editing: undefined, settings: false, TABS }),
+  components: { Sidebar, TaskDetail, ListEditor, GroupEditor, Settings, PageView, Logo, RouterLink },
+  data: () => ({ store, drawer: false, editing: undefined, editingGroup: undefined, settings: false, TABS }),
   computed: {
     counts() {
       return smartCounts.value;
@@ -74,13 +75,13 @@ const Root = {
     <!-- wide screens: the page is exactly the window; each view scrolls inside itself (page.js) -->
     <div v-else class="flex min-h-screen lg:h-screen lg:overflow-hidden">
       <aside class="sticky top-0 hidden h-screen w-72 shrink-0 border-r border-line bg-surface lg:block">
-        <Sidebar @new-list="editing = null" @edit-list="editing = $event" @settings="settings = true" />
+        <Sidebar @new-list="editing = null" @edit-list="editing = $event" @new-group="editingGroup = null" @edit-group="editingGroup = $event" @settings="settings = true" />
       </aside>
 
       <div v-if="drawer" class="fixed inset-0 z-40 lg:hidden">
         <div class="absolute inset-0 bg-black/40" @click="drawer = false"></div>
         <div class="animate-in absolute inset-y-0 left-0 w-80 max-w-[86vw] border-r border-line bg-surface">
-          <Sidebar @navigate="drawer = false" @new-list="drawer = false; editing = null" @edit-list="drawer = false; editing = $event" @settings="drawer = false; settings = true" />
+          <Sidebar @navigate="drawer = false" @new-list="drawer = false; editing = null" @edit-list="drawer = false; editing = $event" @new-group="drawer = false; editingGroup = null" @edit-group="drawer = false; editingGroup = $event" @settings="drawer = false; settings = true" />
         </div>
       </div>
 
@@ -93,7 +94,7 @@ const Root = {
             <span class="hidden flex-1 lg:block"></span>
             <akb-account accent="#8b5cf6" :username="store.user?.username" :role="store.user?.role"></akb-account>
           </header>
-          <div class="pb-20 lg:min-h-0 lg:flex-1 lg:pb-0"><PageView @edit-list="editing = $event" /></div>
+          <div class="pb-20 lg:min-h-0 lg:flex-1 lg:pb-0"><PageView @edit-list="editing = $event" @edit-group="editingGroup = $event" /></div>
         </main>
         <TaskDetail />
       </div>
@@ -114,6 +115,7 @@ const Root = {
     </div>
 
     <ListEditor v-if="editingList" :list="editing" @close="editing = undefined" />
+    <GroupEditor v-if="editingGroup !== undefined" :group="editingGroup" @close="editingGroup = undefined" />
     <Settings v-if="settings" @close="settings = false" />
 
     <div class="pointer-events-none fixed inset-x-0 bottom-20 z-[100] lg:bottom-4 flex flex-col items-center gap-2 px-4 sm:items-start sm:pl-6 lg:pl-[312px]" aria-live="polite">

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 
-use crate::db::{Step, run_steps};
+use crate::db::{Step, add_column, run_steps};
 
 pub fn path(cfg: &crate::config::Config) -> PathBuf {
     cfg.app_data_dir("tasks").join("tasks.db")
@@ -17,6 +17,7 @@ const STEPS: &[Step] = &[
     // Tick 1.1 has no "in progress" any more: a task is to do or done ('doing' stays allowed by the
     // CHECK, and the API reads it as 'todo')
     Step { name: "no more in progress", up: |c| c.execute_batch("UPDATE tasks SET status = 'todo' WHERE status = 'doing';") },
+    Step { name: "groups of lists", up: step3 },
 ];
 
 fn step1(c: &Connection) -> rusqlite::Result<()> {
@@ -76,6 +77,23 @@ fn step1(c: &Connection) -> rusqlite::Result<()> {
   );
   ",
     )
+}
+
+fn step3(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch(
+        r"
+  CREATE TABLE IF NOT EXISTS list_groups (
+    id         INTEGER PRIMARY KEY,
+    user_id    TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    position   REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS list_groups_user ON list_groups(user_id, position);
+  ",
+    )?;
+    add_column(c, "lists", "group_id", "INTEGER REFERENCES list_groups(id) ON DELETE SET NULL")?;
+    c.execute_batch("CREATE INDEX IF NOT EXISTS lists_group ON lists(group_id);")
 }
 
 pub fn open(file: &Path, wal: bool) -> anyhow::Result<Connection> {

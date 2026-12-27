@@ -1,5 +1,5 @@
 // The views: smart ones (Inbox, Today, Upcoming, Flagged, All, Completed), one per list, one per
-// tag, and search. Each says which open tasks it shows and what a task added there gets.
+// group of lists, one per tag, and search. Each says which open tasks it shows and what a task added there gets.
 import { computed } from 'vue';
 import { store, listById } from './store.js';
 
@@ -20,12 +20,30 @@ const FILTERS = {
   all: () => true,
 };
 
-/** What a path shows: { kind, key, title, icon, color, filter, defaults, list? } */
+/** Open and done tasks of some lists together, as the server counts them */
+export const totalsOf = (lists) => lists.reduce((n, l) => ({ open: n.open + l.open, done: n.done + l.done }), { open: 0, done: 0 });
+
+/** The lists in sections: the ones in no group first, then each group with its own */
+export const sections = computed(() => [null, ...store.groups].map((group) => {
+  const lists = store.lists.filter((l) => l.groupId === (group?.id ?? null));
+  return { key: group?.id ?? 'none', group, lists, totals: totalsOf(lists) };
+}));
+
+/** What a path shows: { kind, key, title, icon, color, filter, defaults, totals?, list?, group? } */
 export function viewOf(path, query) {
   const [, a, b] = path.split('/');
   if (a === 'list' && b) {
     const list = listById(Number(b));
-    if (list) return { kind: 'list', key: `list:${list.id}`, title: list.name, icon: list.icon, color: list.color, list, filter: (t) => t.listId === list.id, defaults: { listId: list.id } };
+    if (list) return { kind: 'list', key: `list:${list.id}`, title: list.name, icon: list.icon, color: list.color, list, totals: totalsOf([list]), filter: (t) => t.listId === list.id, defaults: { listId: list.id } };
+  }
+  if (a === 'group' && b) {
+    const group = store.groups.find((g) => g.id === Number(b));
+    if (group) {
+      const lists = store.lists.filter((l) => l.groupId === group.id);
+      const ids = new Set(lists.map((l) => l.id));
+      // a task added here goes to the group's first list, so it stays in sight
+      return { kind: 'group', key: `group:${group.id}`, title: group.name, icon: 'folder', color: '#8b5cf6', group, totals: totalsOf(lists), filter: (t) => ids.has(t.listId), defaults: lists.length ? { listId: lists[0].id } : {} };
+    }
   }
   if (a === 'tag' && b) {
     const tag = decodeURIComponent(b);

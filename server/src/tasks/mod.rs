@@ -1,4 +1,4 @@
-//! Tick (/tasks): to-dos with lists, tags, checklists, due dates and repeats, shown as a board. Data in
+//! Tick (/tasks): to-dos with lists (in groups), tags, checklists, due dates and repeats, shown as a board. Data in
 //! DATA_DIR/tasks/tasks.db, accounts from AkulavBox (the shared sign-in cookie). The page (public/) is
 //! Vue 3 with string templates, no build step.
 //!
@@ -8,6 +8,7 @@
 
 pub mod connector;
 pub mod db;
+pub mod groups;
 pub mod repeat;
 pub mod store;
 pub mod validate;
@@ -141,6 +142,9 @@ pub fn router(state: &AppState) -> Router<AppState> {
         .route("/lists", get(lists).post(create_list))
         .route("/lists/reorder", post(reorder_lists))
         .route("/lists/{id}", axum::routing::patch(update_list).delete(delete_list))
+        .route("/groups", post(create_group))
+        .route("/groups/reorder", post(reorder_groups))
+        .route("/groups/{id}", axum::routing::patch(update_group).delete(delete_group))
         .route("/tags", get(tags))
         .route("/tags/{tag}", axum::routing::patch(rename_tag).delete(delete_tag))
         .route("/prefs", get(prefs).patch(set_prefs))
@@ -197,6 +201,7 @@ async fn bootstrap(State(state): State<AppState>, Signed(uid, user): Signed) -> 
             "user": { "id": user.id, "username": user.username, "role": user.role },
             "prefs": store::prefs(c, &uid)?,
             "lists": store::lists(c, &uid)?,
+            "groups": groups::groups(c, &uid)?,
             "tasks": store::open_tasks(c, &uid)?,
         }))
     })
@@ -251,7 +256,7 @@ async fn clear_done(State(state): State<AppState>, Signed(uid, _): Signed, body:
 }
 
 async fn lists(State(state): State<AppState>, Signed(uid, _): Signed) -> AppResult<axum::Json<Value>> {
-    Ok(axum::Json(json!({ "lists": tx(&state, move |c| store::lists(c, &uid)).await? })))
+    Ok(axum::Json(tx(&state, move |c| Ok(json!({ "lists": store::lists(c, &uid)?, "groups": groups::groups(c, &uid)? }))).await?))
 }
 
 async fn create_list(State(state): State<AppState>, Signed(uid, _): Signed, body: JsonBody) -> AppResult<Response> {
@@ -283,6 +288,42 @@ async fn delete_list(
 
 async fn reorder_lists(State(state): State<AppState>, Signed(uid, _): Signed, body: JsonBody) -> AppResult<axum::Json<Value>> {
     tx(&state, move |c| store::reorder(c, &uid, body.get("ids"), "lists")).await?;
+    Ok(axum::Json(json!({ "success": true })))
+}
+
+/// A changed group is answered with every list, since the change can move lists in and out of groups.
+async fn create_group(State(state): State<AppState>, Signed(uid, _): Signed, body: JsonBody) -> AppResult<Response> {
+    let v = tx(&state, move |c| {
+        let g = groups::create_group(c, &uid, body.obj())?;
+        Ok(json!({ "group": g, "lists": store::lists(c, &uid)? }))
+    })
+    .await?;
+    Ok((StatusCode::CREATED, axum::Json(v)).into_response())
+}
+
+async fn update_group(
+    State(state): State<AppState>,
+    Signed(uid, _): Signed,
+    Path(id): Path<String>,
+    body: JsonBody,
+) -> AppResult<axum::Json<Value>> {
+    let id = validate::id_str(&id)?;
+    let v = tx(&state, move |c| {
+        let g = groups::update_group(c, &uid, id, body.obj())?;
+        Ok(json!({ "group": g, "lists": store::lists(c, &uid)? }))
+    })
+    .await?;
+    Ok(axum::Json(v))
+}
+
+async fn delete_group(State(state): State<AppState>, Signed(uid, _): Signed, Path(id): Path<String>) -> AppResult<axum::Json<Value>> {
+    let id = validate::id_str(&id)?;
+    tx(&state, move |c| groups::delete_group(c, &uid, id)).await?;
+    Ok(axum::Json(json!({ "success": true })))
+}
+
+async fn reorder_groups(State(state): State<AppState>, Signed(uid, _): Signed, body: JsonBody) -> AppResult<axum::Json<Value>> {
+    tx(&state, move |c| store::reorder(c, &uid, body.get("ids"), "groups")).await?;
     Ok(axum::Json(json!({ "success": true })))
 }
 

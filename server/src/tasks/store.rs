@@ -6,6 +6,7 @@ use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, params, params_from_iter};
 use serde_json::{Map, Value, json};
 
+use super::groups::own_group;
 use super::validate as v;
 use crate::db::{all, marks, one, run, scalar};
 use crate::error::{AppError, AppResult};
@@ -83,6 +84,10 @@ pub fn done_tasks(c: &Connection, uid: &str, q: &HashMap<String, String>) -> App
             args.push(Sql::Integer(v::id_str(l)?));
         }
         _ => {}
+    }
+    if let Some(g) = q.get("groupId").filter(|s| !s.is_empty()) {
+        wh.push("list_id IN (SELECT id FROM lists WHERE group_id = ?)".into());
+        args.push(Sql::Integer(v::id_str(g)?));
     }
     if let Some(from) = q.get("from").filter(|s| !s.is_empty()) {
         wh.push("due_date >= ?".into());
@@ -390,12 +395,16 @@ pub fn delete_task(c: &Connection, uid: &str, id: i64) -> AppResult<()> {
     Ok(())
 }
 
-/// Puts tasks (or lists) in this order (the ones given; the rest keep theirs).
+/// Puts tasks (or lists, or groups of lists) in this order (the ones given; the rest keep theirs).
 pub fn reorder(c: &Connection, uid: &str, ids: Option<&Value>, table: &str) -> AppResult<()> {
     let Some(ids) = ids.and_then(Value::as_array).filter(|a| a.len() <= 5000) else {
         return Err(AppError::bad("Send the ids in their new order."));
     };
-    let table = if table == "lists" { "lists" } else { "tasks" };
+    let table = match table {
+        "lists" => "lists",
+        "groups" => "list_groups",
+        _ => "tasks",
+    };
     for (i, id) in ids.iter().enumerate() {
         let id = v::id(Some(id))?;
         run(c, &format!("UPDATE {table} SET position = ? WHERE id = ? AND user_id = ?"), params![i64::try_from(i).unwrap_or(0), id, uid])?;
@@ -420,7 +429,7 @@ pub fn clear_done(c: &Connection, uid: &str, list: Option<&Value>) -> AppResult<
 
 fn list_shape(l: &Value) -> Value {
     json!({
-        "id": l["id"], "name": l["name"], "color": l["color"], "icon": l["icon"], "position": l["position"],
+        "id": l["id"], "name": l["name"], "color": l["color"], "icon": l["icon"], "position": l["position"], "groupId": l["group_id"],
         "open": if l["open"].is_null() { json!(0) } else { l["open"].clone() },
         "done": if l["done"].is_null() { json!(0) } else { l["done"].clone() },
     })
@@ -451,7 +460,11 @@ pub fn create_list(c: &Connection, uid: &str, body: &Map<String, Value>) -> AppR
     let name = v::text(body.get("name"), "The name", 80, true)?;
     let color = v::color(Some(body.get("color").filter(|c| !c.is_null()).unwrap_or(&json!("#8b5cf6"))))?;
     let icon = v::icon(body.get("icon"))?;
-    c.execute("INSERT INTO lists (user_id, name, color, icon, position) VALUES (?, ?, ?, ?, ?)", params![uid, name, color, icon, pos])?;
+    let group = own_group(c, uid, body.get("groupId"))?;
+    c.execute(
+        "INSERT INTO lists (user_id, name, color, icon, position, group_id) VALUES (?, ?, ?, ?, ?, ?)",
+        params![uid, name, color, icon, pos, group],
+    )?;
     Ok(list_shape(&list_of(c, uid, c.last_insert_rowid())?))
 }
 
@@ -470,7 +483,11 @@ pub fn update_list(c: &Connection, uid: &str, id: i64, body: &Map<String, Value>
         Some(x) => v::icon(Some(x))?,
         None => l["icon"].as_str().unwrap_or("").to_owned(),
     };
-    run(c, "UPDATE lists SET name = ?, color = ?, icon = ? WHERE id = ?", params![name, color, icon, lid])?;
+    let group = match body.get("groupId") {
+        Some(g) => own_group(c, uid, Some(g))?,
+        None => l["group_id"].as_i64(),
+    };
+    run(c, "UPDATE lists SET name = ?, color = ?, icon = ?, group_id = ? WHERE id = ?", params![name, color, icon, group, lid])?;
     Ok(lists(c, uid)?.into_iter().find(|x| x["id"].as_i64() == Some(lid)).unwrap_or(Value::Null))
 }
 
@@ -571,6 +588,7 @@ pub fn delete_user(c: &Connection, uid: &str) -> rusqlite::Result<()> {
     // tags and checklists go along (ON DELETE CASCADE)
     c.execute("DELETE FROM tasks WHERE user_id = ?", [uid])?;
     c.execute("DELETE FROM lists WHERE user_id = ?", [uid])?;
+    c.execute("DELETE FROM list_groups WHERE user_id = ?", [uid])?;
     c.execute("DELETE FROM prefs WHERE user_id = ?", [uid])?;
     Ok(())
 }

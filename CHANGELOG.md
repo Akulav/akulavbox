@@ -2,6 +2,16 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.6.0] - 2026-12-27
+
+Group your lists in Tick.
+
+### Added
+- **Groups of lists in Tick**: put lists that belong together in a group, such as Groceries, Repairs and Bills under Home. The folder button beside Lists makes one. In the sidebar a group folds away, shows how much of it is done, and opens to every task in its lists.
+- Drag a list onto a group or between its lists to move it in, and onto “Lists” to take it out. On a phone, choose the group in Edit list. Groups can be dragged into another order. Deleting a group keeps its lists and tasks.
+- The list menu of a task shows lists under their groups.
+- AI connector: `tick_create_group` and `tick_move_list`, groups in `tick_lists`, and `tick_list_tasks` for a whole group.
+
 ## [11.5.0] - 2026-12-27
 
 More icons for your lists in Tick.

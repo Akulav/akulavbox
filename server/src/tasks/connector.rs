@@ -129,8 +129,12 @@ async fn lists_of(ctx: &Ctx) -> Result<Vec<Value>, ToolError> {
     Ok(r["lists"].as_array().cloned().unwrap_or_default())
 }
 
+fn names_of(lists: &[Value]) -> Lists {
+    lists.iter().map(|l| (l["id"].to_string(), l["name"].clone())).collect()
+}
+
 async fn list_names(ctx: &Ctx) -> Result<Lists, ToolError> {
-    Ok(lists_of(ctx).await?.into_iter().map(|l| (l["id"].to_string(), l["name"].clone())).collect())
+    Ok(names_of(&lists_of(ctx).await?))
 }
 
 fn task_id(a: &Value) -> i64 {
@@ -144,8 +148,8 @@ pub fn tools() -> Vec<Tool> {
             app: Some("tasks"),
             write: false,
             destructive: false,
-            title: "Tick lists and tags",
-            description: "The lists (with how many open and done tasks each has) and the tags in use.",
+            title: "Tick lists, groups and tags",
+            description: "The lists (with how many open and done tasks each has), the groups they are in, and the tags in use.",
             input: || json!({}),
             required: &[],
             run: |ctx, _| Box::pin(lists(ctx)),
@@ -156,10 +160,11 @@ pub fn tools() -> Vec<Tool> {
             write: false,
             destructive: false,
             title: "List Tick tasks",
-            description: "Open tasks, optionally only one list, one tag, those due by a date, or matching a text. With done: true, recently completed tasks instead.",
+            description: "Open tasks, optionally only one list, one group of lists, one tag, those due by a date, or matching a text. With done: true, recently completed tasks instead.",
             input: || {
                 json!({
                     "list_id": { "type": ["integer", "string"], "description": "A list id, or \"inbox\"" },
+                    "group_id": { "type": "integer", "description": "A group id from tick_lists: tasks of every list in it" },
                     "tag": { "type": "string" },
                     "due_by": { "type": "string", "description": "YYYY-MM-DD: only tasks due on or before it (overdue included)" },
                     "query": { "type": "string", "description": "Text in the title or notes" },
@@ -225,32 +230,80 @@ pub fn tools() -> Vec<Tool> {
             write: true,
             destructive: false,
             title: "Create a Tick list",
-            description: "A new list for tasks.",
-            input: || json!({ "name": { "type": "string" }, "color": { "type": "string", "description": "#rrggbb (optional)" } }),
+            description: "A new list for tasks, in a group if one is given.",
+            input: || {
+                json!({
+                    "name": { "type": "string" },
+                    "color": { "type": "string", "description": "#rrggbb (optional)" },
+                    "group_id": { "type": "integer", "description": "A group id from tick_lists (optional)" },
+                })
+            },
             required: &["name"],
             run: |ctx, a| Box::pin(create_list(ctx, a)),
+        },
+        Tool {
+            name: "tick_create_group",
+            app: Some("tasks"),
+            write: true,
+            destructive: false,
+            title: "Group Tick lists",
+            description: "A new group that holds lists (e.g. “Home” over Groceries and Repairs). Lists given here move into it.",
+            input: || {
+                json!({
+                    "name": { "type": "string" },
+                    "list_ids": { "type": "array", "items": { "type": "integer" }, "description": "List ids from tick_lists" },
+                })
+            },
+            required: &["name"],
+            run: |ctx, a| Box::pin(create_group(ctx, a)),
+        },
+        Tool {
+            name: "tick_move_list",
+            app: Some("tasks"),
+            write: true,
+            destructive: false,
+            title: "Move a Tick list to a group",
+            description: "Put a list in a group, or take it out of its group with group_id: null.",
+            input: || {
+                json!({
+                    "list_id": { "type": "integer" },
+                    "group_id": { "type": ["integer", "null"], "description": "A group id from tick_lists; null for no group" },
+                })
+            },
+            required: &["list_id", "group_id"],
+            run: |ctx, a| Box::pin(move_list(ctx, a)),
         },
     ]
 }
 
 async fn lists(ctx: Ctx) -> ToolResult {
     let tags_url = format!("{API}/tags");
-    let (lists, tags) = tokio::try_join!(lists_of(&ctx), ctx.get("tasks", &tags_url))?;
-    let lists: Vec<Value> =
-        lists.iter().map(|l| json!({ "id": l["id"], "name": l["name"], "open": l["open"], "done": l["done"] })).collect();
-    Ok(json!({ "lists": lists, "tags": tags["tags"] }))
+    let lists_url = format!("{API}/lists");
+    let (r, tags) = tokio::try_join!(ctx.get("tasks", &lists_url), ctx.get("tasks", &tags_url))?;
+    let rows = |key: &str| r[key].as_array().cloned().unwrap_or_default();
+    let lists: Vec<Value> = rows("lists")
+        .iter()
+        .map(|l| json!({ "id": l["id"], "name": l["name"], "group_id": l["groupId"], "open": l["open"], "done": l["done"] }))
+        .collect();
+    let groups: Vec<Value> = rows("groups").iter().map(|g| json!({ "id": g["id"], "name": g["name"] })).collect();
+    Ok(json!({ "lists": lists, "groups": groups, "tags": tags["tags"] }))
 }
 
 async fn list_tasks(ctx: Ctx, a: Value) -> ToolResult {
-    let names = list_names(&ctx).await?;
+    let lists = lists_of(&ctx).await?;
+    let names = names_of(&lists);
     let limit = int_arg(a.get("limit"), 100, 1, 500);
     let list_id = a.get("list_id").filter(|v| !v.is_null() && *v != "");
+    let group_id = a.get("group_id").filter(|v| !v.is_null() && *v != "").map(|v| crate::js::string(Some(v)));
     let mut items: Vec<Value> = if truthy(a.get("done")) {
         let query = {
             let mut q = url::form_urlencoded::Serializer::new(String::new());
             q.append_pair("limit", &limit.to_string());
             if let Some(id) = list_id {
                 q.append_pair("listId", &crate::js::string(Some(id)));
+            }
+            if let Some(id) = &group_id {
+                q.append_pair("groupId", id);
             }
             q.finish()
         };
@@ -266,6 +319,14 @@ async fn list_tasks(ctx: Ctx, a: Value) -> ToolResult {
                 items.retain(|t| crate::js::string(t.get("listId")) == want);
             }
             None => {}
+        }
+        if let Some(group) = &group_id {
+            let ids: Vec<&Value> = lists
+                .iter()
+                .filter(|l| truthy(l.get("groupId")) && crate::js::string(l.get("groupId")) == *group)
+                .map(|l| &l["id"])
+                .collect();
+            items.retain(|t| ids.contains(&&t["listId"]));
         }
         if truthy(a.get("due_by")) {
             let by = str_arg(a.get("due_by"), 10);
@@ -334,10 +395,34 @@ async fn delete_task(ctx: Ctx, a: Value) -> ToolResult {
 async fn create_list(ctx: Ctx, a: Value) -> ToolResult {
     let name = need(str_arg(a.get("name"), 80), "name")?;
     let color = a["color"].as_str().filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|ch| ch.is_ascii_hexdigit()));
-    let body = json!({ "name": name, "color": color.unwrap_or("#8b5cf6"), "icon": "list" });
+    let body = json!({ "name": name, "color": color.unwrap_or("#8b5cf6"), "icon": "list", "groupId": a["group_id"] });
     let r = ctx.call("tasks", Method::POST, &format!("{API}/lists"), Payload::Json(body)).await?;
     if !r["list"].is_object() {
         return Err(ToolError::new("The list could not be made."));
     }
-    Ok(json!({ "list": { "id": r["list"]["id"], "name": r["list"]["name"] } }))
+    Ok(json!({ "list": { "id": r["list"]["id"], "name": r["list"]["name"], "group_id": r["list"]["groupId"] } }))
+}
+
+async fn create_group(ctx: Ctx, a: Value) -> ToolResult {
+    let name = need(str_arg(a.get("name"), 80), "name")?;
+    let body = json!({ "name": name, "listIds": list_arg(a.get("list_ids")) });
+    let r = ctx.call("tasks", Method::POST, &format!("{API}/groups"), Payload::Json(body)).await?;
+    let id = &r["group"]["id"];
+    let lists: Vec<Value> = r["lists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|l| l["groupId"] == *id)
+        .map(|l| json!({ "id": l["id"], "name": l["name"] }))
+        .collect();
+    Ok(json!({ "group": { "id": id, "name": r["group"]["name"], "lists": lists } }))
+}
+
+async fn move_list(ctx: Ctx, a: Value) -> ToolResult {
+    let Some(group) = a.get("group_id") else {
+        return Err(ToolError::new("Give group_id: a group’s id, or null for no group."));
+    };
+    let id = int_arg(a.get("list_id"), 0, 0, 9_007_199_254_740_991);
+    let r = ctx.call("tasks", Method::PATCH, &format!("{API}/lists/{id}"), Payload::Json(json!({ "groupId": group }))).await?;
+    Ok(json!({ "list": { "id": r["list"]["id"], "name": r["list"]["name"], "group_id": r["list"]["groupId"] } }))
 }

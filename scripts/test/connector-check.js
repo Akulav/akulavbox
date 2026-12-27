@@ -48,6 +48,16 @@ module.exports = async function connectorCheck({ api, ok, base, adminToken }) {
   const task = data(await call('tick_add_task', { title: 'Call the bank', due_date: '2026-12-01', priority: 'high', tags: ['admin'] }))?.task;
   const done = data(await call('tick_complete_task', { id: task?.id }))?.task;
   ok(task?.id && task.priority === 'high' && done?.status === 'done', 'Tick: add a task and tick it off');
+  const inGroup = data(await call('tick_create_list', { name: 'AI list' }))?.list;
+  const aiGroup = data(await call('tick_create_group', { name: 'AI group', list_ids: [inGroup?.id] }))?.group;
+  const grouped = data(await call('tick_add_task', { title: 'In the group', list_id: inGroup?.id }))?.task;
+  const groupTasks = data(await call('tick_list_tasks', { group_id: aiGroup?.id }))?.tasks;
+  await call('tick_complete_task', { id: grouped?.id });
+  const groupDone = data(await call('tick_list_tasks', { group_id: aiGroup?.id, done: true }))?.tasks;
+  ok(aiGroup?.lists?.[0]?.id === inGroup?.id && groupTasks?.map((t) => t.title).join() === 'In the group' && groupDone?.map((t) => t.title).join() === 'In the group', 'Tick: group lists and list a group’s open and done tasks', JSON.stringify([aiGroup, groupTasks, groupDone]));
+  const movedOut = data(await call('tick_move_list', { list_id: inGroup?.id, group_id: null }))?.list;
+  const tickLists = data(await call('tick_lists'));
+  ok(movedOut?.group_id === null && tickLists?.groups?.some((g) => g.id === aiGroup?.id) && tickLists.lists.find((l) => l.id === inGroup?.id)?.group_id === null, 'Tick: take a list out of its group');
   ok((await call('docs_create', { space: 'work', title: 'x' }))?.isError, 'tools of removed apps are gone');
 
   // the change log: what the pages and the AI changed, with who did it

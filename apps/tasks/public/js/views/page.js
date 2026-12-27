@@ -16,13 +16,14 @@ const EMPTY = {
   flagged: ['flag', 'No flagged tasks', 'Flag what matters most: the flag on a task, or * in quick add.'],
   all: ['layers', 'All clear', 'Every open task, from every list, shows up here.'],
   list: ['list-todo', 'This list is empty', 'Add the first task above.'],
+  group: ['folder', 'Nothing to do in this group', 'Open tasks from every list in it show up here.'],
   tag: ['hash', 'No open tasks with this tag', ''],
   search: ['search', 'No open tasks match', 'Search looks in titles, notes, tags and checklists.'],
 };
 
 export const PageView = {
   components: { QuickAdd, BoardView, DoneView },
-  emits: ['edit-list'],
+  emits: ['edit-list', 'edit-group'],
   data: () => ({ SORTS, options: false }),
   setup: () => ({ store, route, counts, doneToday }),
   computed: {
@@ -50,17 +51,17 @@ export const PageView = {
       if (this.view.key === 'today') return `${longDate(store.today, store.today)}${n ? ` · ${n} to do` : ''}`;
       return n ? `${n} open task${n === 1 ? '' : 's'}` : '';
     },
-    /** The progress ring: Today's (done today out of done today + still due), or a list's (done out of
-     *  every task in it, as the server counts them) */
+    /** The progress ring: Today's (done today out of done today + still due), or a list's or group's (done out
+     *  of every task in it, as the server counts them) */
     ring() {
       let done;
       let total;
       if (this.view.key === 'today') {
         done = doneToday.value;
         total = done + counts.value.today;
-      } else if (this.view.kind === 'list') {
-        done = this.view.list.done;
-        total = done + this.view.list.open;
+      } else if (this.view.totals) {
+        done = this.view.totals.done;
+        total = done + this.view.totals.open;
       } else return null;
       const all = total && done === total;
       const note = this.view.key === 'today' ? (all ? 'All done today 🎉' : 'done today') : all ? 'All done 🎉' : 'done';
@@ -145,6 +146,7 @@ export const PageView = {
                   </select>
                 </Field>
                 <div v-if="view.kind === 'list'" class="border-t border-line pt-3"><Btn size="sm" variant="secondary" icon="pencil" class="w-full" @click="options = false; $emit('edit-list', view.list)">Edit or delete the list</Btn></div>
+                <div v-if="view.kind === 'group'" class="border-t border-line pt-3"><Btn size="sm" variant="secondary" icon="pencil" class="w-full" @click="options = false; $emit('edit-group', view.group)">Edit or delete the group</Btn></div>
                 <div v-if="view.kind === 'tag'" class="flex gap-2 border-t border-line pt-3">
                   <Btn size="sm" variant="secondary" icon="pencil" class="flex-1" @click="options = false; renameTag()">Rename</Btn>
                   <Btn size="sm" variant="danger-ghost" icon="trash-2" class="flex-1" @click="options = false; removeTag()">Remove</Btn>

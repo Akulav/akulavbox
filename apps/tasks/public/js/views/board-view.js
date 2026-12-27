@@ -74,7 +74,7 @@ export const BoardView = {
           <header class="mb-2 flex shrink-0 items-center gap-2 px-1.5 pt-1">
             <Icon :name="col.icon" :size="15" :style="{ color: col.color }" />
             <h2 class="font-display text-[14px] font-semibold text-ink">{{ col.label }}</h2>
-            <span class="num rounded-md bg-surface px-1.5 text-xs text-ink-3">{{ col.status === 'done' && view.kind === 'list' ? view.list.done : col.tasks.length }}</span>
+            <span class="num rounded-md bg-surface px-1.5 text-xs text-ink-3">{{ col.status === 'done' && view.totals ? view.totals.done : col.tasks.length }}</span>
           </header>
           <div class="scrollbar-thin -mx-1 flex-1 space-y-2 px-1 pb-1 lg:min-h-0 lg:overflow-y-auto">
             <article v-for="t in col.shown" :key="t.id" draggable="true" @dragstart="startDrag($event, t)" @dragend="end"

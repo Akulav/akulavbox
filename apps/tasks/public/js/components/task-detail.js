@@ -1,6 +1,7 @@
 // The details of one task, beside the list (a sheet on phones). Everything saves by itself: choices
 // at once, text a moment after typing stops (or when leaving the field).
 import { store, taskById, updateTask, deleteTask, toggleDone } from '../store.js';
+import { sections } from '../views.js';
 import { TaskCheck } from './checkbox.js';
 import { DueEditor, RepeatEditor, PriorityPicker, TagInput } from './pickers.js';
 
@@ -9,7 +10,7 @@ const when = (utc) => (utc ? new Date(`${utc.replace(' ', 'T')}Z`).toLocaleStrin
 export const TaskDetail = {
   components: { TaskCheck, DueEditor, RepeatEditor, PriorityPicker, TagInput },
   data: () => ({ title: '', notes: '', newItem: '', confirmDelete: false }),
-  setup: () => ({ store }),
+  setup: () => ({ store, sections }),
   computed: {
     task() {
       return store.selectedId ? taskById(store.selectedId) : null;
@@ -137,7 +138,10 @@ export const TaskDetail = {
           <Field label="List">
             <select class="input" :value="task.listId ?? ''" @change="save({ listId: $event.target.value ? Number($event.target.value) : null })">
               <option value="">Inbox</option>
-              <option v-for="l in store.lists" :key="l.id" :value="l.id">{{ l.name }}</option>
+              <template v-for="s in sections" :key="s.key">
+                <optgroup v-if="s.group && s.lists.length" :label="s.group.name"><option v-for="l in s.lists" :key="l.id" :value="l.id">{{ l.name }}</option></optgroup>
+                <template v-else><option v-for="l in s.lists" :key="l.id" :value="l.id">{{ l.name }}</option></template>
+              </template>
             </select>
           </Field>
           <Field label="Due">
