@@ -2,6 +2,13 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.5.0] - 2026-12-27
+
+More icons for your lists in Tick.
+
+### Added
+- **29 more list icons in Tick**, for drinks, rooms and cleaning, devices and security, backups, health, the car, money and films. Pick one in Edit list.
+
 ## [11.4.1] - 2026-12-26
 
 The creator button opens at once for older downloads too.
