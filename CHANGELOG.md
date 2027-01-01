@@ -2,6 +2,13 @@
 
 All notable changes to AkulavBox. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [semantic versioning](https://semver.org/) (see [docs/RELEASING.md](docs/RELEASING.md)). The version lives in `package.json` and is shown in the account menu and page footer, on the sign-in page, in Admin, and at `GET /api/health`.
 
+## [11.6.1] - 2027-01-01
+
+Link downloads find the better qualities of more sites.
+
+### Fixed
+- **Downloads in a lower quality than the site offers**: on sites yt-dlp doesn’t know by name, Trove got the page’s default quality (often 720p or less) even when the page had a 1080p button. It now looks in the page for the same video’s other qualities and downloads the best one, up to 1080p. To get a better copy of a video you already have, delete it and download it again.
+
 ## [11.6.0] - 2026-12-27
 
 Group your lists in Tick.

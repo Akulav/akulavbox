@@ -16,6 +16,7 @@ mod creator;
 mod jobs;
 pub mod links;
 pub mod meta;
+mod quality;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicUsize;

@@ -391,6 +391,16 @@ async function main() {
       jobs = await waitJobs('video');
       ok(jobs[0].status === 'done', 'a video without the preferred formats downloads in the best available one', jobs[0].error);
 
+      console.log('\nQualities only the page names');
+      await api('/api/downloads', { method: 'POST', body: { url: 'https://example.com/v/qualities', kind: 'video' } });
+      jobs = await waitJobs('video');
+      const best = jobs.find(j => j.url.endsWith('/qualities'));
+      ok(best?.status === 'done' && !!best.file_id, 'a site yt-dlp doesn’t know downloads in the best quality its page links, up to 1080p', best?.error);
+      await api('/api/downloads', { method: 'POST', body: { url: 'https://example.com/v/qualities-gone', kind: 'video' } });
+      jobs = await waitJobs('video');
+      const fellBack = jobs.find(j => j.url.endsWith('/qualities-gone'));
+      ok(fellBack?.status === 'done' && !fellBack.error, 'and in the one yt-dlp found when that address fails', fellBack?.error);
+
       console.log('\nSign-in cookies');
       await api('/api/downloads', { method: 'POST', body: { url: 'https://www.youtube.com/watch?v=agegate', kind: 'video' } });
       jobs = await waitJobs('video');

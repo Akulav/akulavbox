@@ -13,7 +13,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::sync::Notify;
 
 use super::meta::{clean_title, creator_of, creator_page, fmt_bytes, iso_date, tags_of};
-use super::{ACTIVE_SQL, AV1_RE, CONVERT_RE, Detected, Live, Running, TRIM_RE, add_job, job_status, kind_of, links, update};
+use super::{ACTIVE_SQL, AV1_RE, CONVERT_RE, Detected, Live, Running, TRIM_RE, add_job, job_status, kind_of, links, quality, update};
 use crate::state::AppState;
 use crate::trove::library::{ensure_system_folder, insert_meta, meta_of};
 use crate::trove::storage::{FileRow, decrypt_ends, decrypt_to, own_file, replace_file, store_file};
@@ -360,6 +360,36 @@ pub(super) fn site_args(settings: &super::Settings, t: &Detected, cookies: Optio
     args
 }
 
+/// yt-dlp's details with the qualities only the page names (see `quality`), saved for
+/// `--load-info-json`, or None when there are none to add. yt-dlp fetches the page, so the account's
+/// cookies and the proxy apply. Only a cancelled job is an error: without the page, the download goes on
+/// with what yt-dlp found.
+async fn more_qualities(
+    state: &AppState,
+    id: &str,
+    t: &Detected,
+    common: &[String],
+    url: &str,
+    info: &Value,
+    work: &Path,
+) -> JobResult<Option<PathBuf>> {
+    if !quality::unlabelled(info) {
+        return Ok(None);
+    }
+    let mut args = common.to_vec();
+    args.extend(["--simulate", "--no-playlist", "--dump-pages", "--", url].map(String::from));
+    let out = match spawn_for(state, id, &t.ytdlp, args, "yt-dlp", Some(Duration::from_secs(120)), None).await {
+        Ok(out) => out,
+        Err(e) if e.cancelled => return Err(e),
+        Err(_) => String::new(),
+    };
+    let mut better = info.clone();
+    quality::add_from_page(&mut better, &quality::pages(&out));
+    let file = work.join("details.json");
+    std::fs::write(&file, better.to_string())?;
+    Ok(Some(file))
+}
+
 async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &str, work: &Path) -> JobResult<()> {
     let d = &state.jobs.downloader;
     let target = kind_of(kind_id);
@@ -432,6 +462,12 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
     }
 
     // 2. download into the job's private work folder
+    // a site yt-dlp doesn't know may offer better qualities than the one it found
+    let mut details = if audio { None } else { more_qualities(state, id, &t, &common, url, &info, work).await? };
+    // a file per quality: a job resumed after a restart must not continue one quality's partial file with
+    // another's data
+    let media_name = if details.is_some() { "media.%(height)sp.%(ext)s" } else { "media.%(ext)s" };
+
     let ff = t.ff_version.is_some();
     let mut base: Vec<String> = vec![
         "--no-playlist".into(),
@@ -440,7 +476,7 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
         // partial files stay in the work folder, so a retry or a restart continues the download
         "--continue".into(),
         "-o".into(),
-        work.join("media.%(ext)s").to_string_lossy().into_owned(),
+        work.join(media_name).to_string_lossy().into_owned(),
         "-o".into(),
         format!("thumbnail:{}", work.join("thumb.%(ext)s").to_string_lossy()),
         "--write-thumbnail".into(),
@@ -488,7 +524,10 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
         let mut args = common.clone();
         args.extend(base.iter().cloned());
         args.extend(attempts[i].iter().cloned());
-        args.extend(["--".into(), url.to_owned()]);
+        match &details {
+            Some(file) => args.extend(["--load-info-json".into(), file.to_string_lossy().into_owned()]),
+            None => args.extend(["--".into(), url.to_owned()]),
+        }
         let akp = akp.clone();
         let mut on_line = progress_writer(state, id, move |line| {
             let m = akp.captures(line)?;
@@ -519,6 +558,11 @@ async fn download(state: &AppState, id: &str, owner: &str, url: &str, kind_id: &
                 }
                 if e.message.to_lowercase().contains("requested format is not available") && i < attempts.len() - 1 {
                     i += 1;
+                    continue;
+                }
+                // the address from the page doesn't work: what yt-dlp found by itself still may
+                if !is_network && details.take().is_some() {
+                    (i, net_tries) = (0, 0);
                     continue;
                 }
                 if is_network {
